@@ -109,7 +109,17 @@ describe('BackupPanel', () => {
     });
   });
 
-  it('imports valid backup file in merge mode and shows imported counts', async () => {
+  it('shows merge preview diff modal and imports valid backup file in merge mode', async () => {
+    vi.spyOn(backupModule, 'previewBackupImport').mockResolvedValue({
+      version: 2,
+      mode: 'merge',
+      foodLogs: { incoming: 6, added: 5, updated: 0, skippedOlder: 1 },
+      foodsCache: { incoming: 2, added: 2, updated: 0, skippedOlder: 0 },
+      customRecipes: { incoming: 1, added: 1, updated: 0, skippedOlder: 0 },
+      userGoals: { incoming: 1, added: 0, updated: 1, skippedOlder: 0 },
+      weightLogs: { incoming: 3, added: 3, updated: 0, skippedOlder: 0 },
+      pinnedFoods: { incoming: 2, added: 2, updated: 0, skippedOlder: 0 },
+    });
     vi.spyOn(backupModule, 'importBackupJson').mockResolvedValue({
       importedCounts: {
         foodLogs: 5,
@@ -131,6 +141,13 @@ describe('BackupPanel', () => {
     fireEvent.change(fileInput, { target: { files: [file] } });
 
     await waitFor(() => {
+      expect(screen.getByTestId('merge-preview-modal')).toBeInTheDocument();
+      expect(screen.getByText(/\+5 new · 0 updated · 1 kept local/i)).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: /confirm merge/i }));
+
+    await waitFor(() => {
       expect(backupModule.importBackupJson).toHaveBeenCalledWith(
         expect.any(String),
         'merge'
@@ -142,7 +159,7 @@ describe('BackupPanel', () => {
   });
 
   it('displays error message when importing corrupt backup file', async () => {
-    vi.spyOn(backupModule, 'importBackupJson').mockRejectedValue(
+    vi.spyOn(backupModule, 'previewBackupImport').mockRejectedValue(
       new Error('Invalid backup schema')
     );
 

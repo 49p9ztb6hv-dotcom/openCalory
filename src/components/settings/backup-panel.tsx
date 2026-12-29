@@ -82,6 +82,8 @@ export function BackupPanel({ className }: { className?: string }) {
   const [statusType, setStatusType] = useState<"success" | "error" | null>(null);
   const [pendingReplaceFile, setPendingReplaceFile] = useState<File | null>(null);
   const [replacePreview, setReplacePreview] = useState<BackupImportPreview | null>(null);
+  const [pendingMergeFile, setPendingMergeFile] = useState<File | null>(null);
+  const [mergePreview, setMergePreview] = useState<BackupImportPreview | null>(null);
   const [localRecordCounts, setLocalRecordCounts] = useState<{
     foodLogs: number; customRecipes: number; weightLogs: number; foodsCache: number;
   } | null>(null);
@@ -92,9 +94,11 @@ export function BackupPanel({ className }: { className?: string }) {
   const [reminderDue, setReminderDue] = useState(() => isBackupReminderDue());
   const fileInputRef = useRef<HTMLInputElement>(null);
   const replaceModalRef = useRef<HTMLDivElement>(null);
+  const mergeModalRef = useRef<HTMLDivElement>(null);
   const wipeModalRef = useRef<HTMLDivElement>(null);
 
   useFocusTrap(replaceModalRef, Boolean(pendingReplaceFile));
+  useFocusTrap(mergeModalRef, Boolean(pendingMergeFile));
   useFocusTrap(wipeModalRef, showWipeModal);
 
   useEffect(() => {
@@ -115,12 +119,27 @@ export function BackupPanel({ className }: { className?: string }) {
       if (e.key === "Escape") {
         e.stopPropagation();
         setPendingReplaceFile(null);
+        setReplacePreview(null);
         if (fileInputRef.current) fileInputRef.current.value = "";
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [pendingReplaceFile]);
+
+  useEffect(() => {
+    if (!pendingMergeFile) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.stopPropagation();
+        setPendingMergeFile(null);
+        setMergePreview(null);
+        if (fileInputRef.current) fileInputRef.current.value = "";
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [pendingMergeFile]);
 
   const readFileAsText = (file: File): Promise<string> =>
     typeof file.text === "function"
@@ -214,7 +233,24 @@ export function BackupPanel({ className }: { className?: string }) {
       setPendingReplaceFile(file);
       return;
     }
-    await executeImportFile(file, "merge");
+    try {
+      setStatusMessage(null);
+      setStatusType(null);
+      const rawText = await readFileAsText(file);
+      const preview = await previewBackupImport(rawText, "merge");
+      setMergePreview(preview);
+      setPendingMergeFile(file);
+    } catch (err) {
+      setStatusType("error");
+      setStatusMessage(err instanceof Error ? err.message : "Failed to preview backup");
+      if (fileInputRef.current) fileInputRef.current.value = "";
+    }
+  };
+
+  const handleCancelMerge = () => {
+    setPendingMergeFile(null);
+    setMergePreview(null);
+    if (fileInputRef.current) fileInputRef.current.value = "";
   };
 
   const handleCancelReplace = () => {
@@ -440,6 +476,73 @@ export function BackupPanel({ className }: { className?: string }) {
           </div>
         );
         return typeof document !== "undefined" ? createPortal(wipeModal, document.body) : wipeModal;
+      })()}
+
+      {pendingMergeFile && mergePreview && (() => {
+        const mergeRows = [
+          ["Food logs", mergePreview.foodLogs],
+          ["Weigh-ins", mergePreview.weightLogs],
+          ["Recipes", mergePreview.customRecipes],
+          ["Saved foods", mergePreview.foodsCache],
+        ] as const;
+        const mergeModal = (
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Preview merge backup import"
+            data-testid="merge-preview-modal"
+            className="side-rail-overlay fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/72 animate-backdrop-in"
+            onClick={handleCancelMerge}
+          >
+            <div ref={mergeModalRef} className="w-full max-w-md surface-elevated-sheet rounded-xl p-5 space-y-4" onClick={(e) => e.stopPropagation()}>
+              <div className="flex items-start justify-between gap-3">
+                <div className="flex items-center gap-2.5">
+                  <div className="w-9 h-9 rounded-xl bg-[var(--macro-calories)]/15 flex items-center justify-center text-[var(--macro-calories)] shrink-0">
+                    <Upload className="w-4 h-4" aria-hidden="true" />
+                  </div>
+                  <div>
+                    <h3 className="text-sm font-bold text-foreground">Preview Merge Import (v{mergePreview.version})</h3>
+                    <p className="text-[11px] text-muted-foreground truncate max-w-[240px]">{pendingMergeFile.name}</p>
+                  </div>
+                </div>
+                <button type="button" onClick={handleCancelMerge} aria-label="Cancel merge import" className="touch-target tactile-press p-1.5 rounded-lg text-muted-foreground hover:text-foreground hover:bg-surface-elevated">
+                  <X className="w-4 h-4" aria-hidden="true" />
+                </button>
+              </div>
+              <p className="text-xs text-muted-foreground leading-relaxed">
+                Newer local records are preserved automatically via last-write-wins timestamp comparison.
+              </p>
+              <div className="space-y-1.5 p-3 rounded-lg bg-surface-sub border border-border text-xs tabular-nums">
+                {mergeRows.map(([label, counts]) => (
+                  <div key={label} className="flex items-center justify-between gap-2">
+                    <span className="text-muted-foreground">{label}</span>
+                    <span className="text-foreground font-medium">
+                      +{counts.added} new · {counts.updated} updated · {counts.skippedOlder} kept local
+                    </span>
+                  </div>
+                ))}
+              </div>
+              <div className="flex items-center justify-end gap-2 pt-1">
+                <button type="button" onClick={handleCancelMerge} className="touch-target h-9 px-4 rounded-lg liquid-pill-glass text-xs font-semibold text-foreground">
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const file = pendingMergeFile;
+                    setPendingMergeFile(null);
+                    setMergePreview(null);
+                    if (file) void executeImportFile(file, "merge");
+                  }}
+                  className="touch-target h-9 px-4 rounded-lg liquid-pill-primary text-xs font-semibold"
+                >
+                  Confirm Merge
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+        return typeof document !== "undefined" ? createPortal(mergeModal, document.body) : mergeModal;
       })()}
 
       {pendingReplaceFile && (() => {
