@@ -127,8 +127,9 @@ describe('side-rail layout CSS contract', () => {
     expect(results).toMatch(/max-height:\s*none/);
 
     const drawer = read('src/components/logging/food-search-drawer.tsx');
+    const resultsPanel = read('src/components/logging/food-search/food-search-results-panel.tsx');
     expect(drawer).toMatch(/className="modal-viewport-overlay modal-viewport-keyboard-fill /);
-    expect(drawer).toMatch(/data-testid="food-search-results"\s+className="modal-viewport-scroll /);
+    expect(resultsPanel).toMatch(/data-testid="food-search-results"\s+className="modal-viewport-scroll /);
   });
 
   it('centres the rail inside the status column, anchored to its foot, below the status section', () => {
