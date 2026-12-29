@@ -72,8 +72,8 @@ export class OpenCaloryDB extends Dexie {
   tombstones!: Table<SyncTombstone, string>;
   trainingDays!: Table<TrainingDaySummary, string>;
 
-  constructor() {
-    super('openCaloryDB');
+  constructor(dbName = 'openCaloryDB') {
+    super(dbName);
     this.version(1).stores({
       foodLogs: 'id, date, mealSlot, foodId, createdAt',
       foodsCache: 'id, barcode, source, name, updatedAt',
