@@ -36,5 +36,6 @@ ODbL-1.0 while the application source code retains the MIT License.
 Bundled Runtime Binaries & Assets
 ---------------------------------
 - @sqlite.org/sqlite-wasm (Apache-2.0)
+- @img/sharp & libvips (Apache-2.0 / LGPL-3.0-or-later, dynamically linked optional Next.js image dependency)
 - Lucide Icons (ISC License)
 - Geist & Geist Mono Fonts (SIL Open Font License 1.1)
