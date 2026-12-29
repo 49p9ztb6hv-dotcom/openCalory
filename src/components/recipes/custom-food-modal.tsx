@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState, useRef, useEffect } from 'react';
-import { X, Sparkles, Loader2, Save, AlertCircle, ChevronDown, ChevronUp } from 'lucide-react';
+import { X, Sparkles, Loader2, Save, AlertCircle } from 'lucide-react';
 import { db, generateId } from '@/lib/db/opencalory-db';
 import { compressImageToJpeg } from '@/lib/media/image-compress';
 import { getServingOptionsForFood, scaleFoodByOption } from '@/lib/nutrition/scaling';
@@ -11,13 +11,29 @@ import { useLoggerStore, getTodayIsoDate } from '@/stores/logger-store';
 import { isLocalOnlyMode, useLocalOnlyConfig } from '@/lib/config/local-only';
 import { triggerHaptic } from '@/lib/motion';
 import { useFocusTrap } from '@/hooks/use-focus-trap';
+import {
+  ALL_MACRO_KEYS,
+  ALL_MICRO_KEYS,
+  EMPTY_MACROS,
+  EMPTY_MICROS,
+  EXTENDED_MICRO_FIELDS,
+  INPUT_CLS,
+  UNIT_OPTIONS,
+  buildServingOptions,
+  numToStr,
+  round2,
+  type MacroKey,
+  type MicroKey,
+} from './custom-food/custom-food-helpers';
+import { NutrientFieldsSection } from './custom-food/nutrient-fields-section';
 import type {
   FoodItem,
   FoodLogEntry,
-  FoodServingOption,
   Micronutrients,
   NutritionBasis,
 } from '@/types/nutrition';
+
+export { buildServingOptions };
 
 export interface CustomFoodModalProps {
   open: boolean;
@@ -27,110 +43,6 @@ export interface CustomFoodModalProps {
   date?: string;
   onClose: () => void;
   onSaved?: (item: FoodItem) => void;
-}
-
-type MacroKey = 'calories' | 'protein' | 'carbs' | 'fat' | 'fiber';
-type MicroKey =
-  | 'sodiumMg'
-  | 'potassiumMg'
-  | 'calciumMg'
-  | 'ironMg'
-  | 'vitaminCMg'
-  | 'sugarG'
-  | 'addedSugarG'
-  | 'saturatedFatG'
-  | 'cholesterolMg'
-  | 'caffeineMg'
-  | 'alcoholG';
-
-interface FieldDef<K extends string> {
-  key: K;
-  id: string;
-  label: string;
-  ariaLabel: string;
-  required?: boolean;
-}
-
-const PRIMARY_MACRO_FIELDS: FieldDef<MacroKey>[] = [
-  { key: 'calories', id: 'custom-food-calories', label: 'Calories (kcal) *', ariaLabel: 'Calories', required: true },
-  { key: 'protein', id: 'custom-food-protein', label: 'Protein (g) *', ariaLabel: 'Protein', required: true },
-];
-const SECONDARY_MACRO_FIELDS: FieldDef<MacroKey>[] = [
-  { key: 'carbs', id: 'custom-food-carbs', label: 'Carbs (g)', ariaLabel: 'Carbs' },
-  { key: 'fat', id: 'custom-food-fat', label: 'Fat (g)', ariaLabel: 'Fat' },
-  { key: 'fiber', id: 'custom-food-fiber', label: 'Fiber (g)', ariaLabel: 'Fiber' },
-];
-const CORE_MICRO_FIELDS: FieldDef<MicroKey>[] = [
-  { key: 'sodiumMg', id: 'custom-food-sodium', label: 'Sodium (mg)', ariaLabel: 'Sodium' },
-  { key: 'potassiumMg', id: 'custom-food-potassium', label: 'Potassium (mg)', ariaLabel: 'Potassium' },
-  { key: 'calciumMg', id: 'custom-food-calcium', label: 'Calcium (mg)', ariaLabel: 'Calcium' },
-  { key: 'ironMg', id: 'custom-food-iron', label: 'Iron (mg)', ariaLabel: 'Iron' },
-  { key: 'vitaminCMg', id: 'custom-food-vitamin-c', label: 'Vitamin C (mg)', ariaLabel: 'Vitamin C' },
-];
-const EXTENDED_MICRO_FIELDS: FieldDef<MicroKey>[] = [
-  { key: 'sugarG', id: 'custom-food-sugar', label: 'Sugar (g)', ariaLabel: 'Sugar' },
-  { key: 'addedSugarG', id: 'custom-food-added-sugar', label: 'Added Sugar (g)', ariaLabel: 'Added Sugar' },
-  { key: 'saturatedFatG', id: 'custom-food-saturated-fat', label: 'Saturated Fat (g)', ariaLabel: 'Saturated Fat' },
-  { key: 'cholesterolMg', id: 'custom-food-cholesterol', label: 'Cholesterol (mg)', ariaLabel: 'Cholesterol' },
-  { key: 'caffeineMg', id: 'custom-food-caffeine', label: 'Caffeine (mg)', ariaLabel: 'Caffeine' },
-  { key: 'alcoholG', id: 'custom-food-alcohol', label: 'Alcohol (g)', ariaLabel: 'Alcohol' },
-];
-
-const ALL_MACRO_KEYS: MacroKey[] = ['calories', 'protein', 'carbs', 'fat', 'fiber'];
-const ALL_MICRO_KEYS: MicroKey[] = [...CORE_MICRO_FIELDS, ...EXTENDED_MICRO_FIELDS].map((f) => f.key);
-const UNIT_OPTIONS = ['serving', 'pack', 'scoop', 'piece', 'pc', 'slice', 'cup', 'bar', 'bottle', 'can', 'sachet', 'g', 'ml'];
-
-const EMPTY_MACROS: Record<MacroKey, string> = { calories: '', protein: '', carbs: '', fat: '', fiber: '' };
-const EMPTY_MICROS: Record<MicroKey, string> = Object.fromEntries(ALL_MICRO_KEYS.map((k) => [k, ''])) as Record<MicroKey, string>;
-
-const INPUT_CLS =
-  'w-full px-3 py-2 text-base sm:text-xs rounded-xl bg-surface-sub border border-border focus:border-border-focus text-foreground';
-const MICRO_INPUT_CLS =
-  'w-full px-2.5 py-1.5 text-base sm:text-xs rounded-xl bg-surface-sub border border-border focus:border-border-focus text-foreground tabular-nums';
-
-const round2 = (val: number): number => Math.round((val + Number.EPSILON) * 100) / 100;
-const numToStr = (val: number | undefined): string =>
-  typeof val === 'number' && Number.isFinite(val) ? String(val) : '';
-
-export function buildServingOptions(params: {
-  basis: NutritionBasis;
-  servingSize: number;
-  servingUnit: string;
-  servingWeightGrams?: number;
-}): FoodServingOption[] | undefined {
-  const unit =
-    (params.servingUnit || '').trim() ||
-    (params.basis === 'per100ml' ? 'ml' : params.basis === 'per100g' ? 'g' : 'serving');
-  const unitLower = unit.toLowerCase();
-  const metricUnit = params.basis === 'per100ml' || unitLower === 'ml' ? 'ml' : 'g';
-  const weight =
-    typeof params.servingWeightGrams === 'number' &&
-    Number.isFinite(params.servingWeightGrams) &&
-    params.servingWeightGrams > 0
-      ? round2(params.servingWeightGrams)
-      : undefined;
-  const count =
-    typeof params.servingSize === 'number' && Number.isFinite(params.servingSize) && params.servingSize > 0
-      ? params.servingSize
-      : 1;
-
-  if (unitLower !== 'g' && unitLower !== 'ml') {
-    if (!weight) return undefined;
-    const perUnitGrams = round2(weight / count);
-    if (perUnitGrams <= 0) return undefined;
-    return [
-      { id: unit, label: `${unit} (${perUnitGrams}${metricUnit})`, unit, grams: perUnitGrams, defaultAmount: count },
-      { id: metricUnit, label: metricUnit, unit: metricUnit, grams: 1, defaultAmount: 100 },
-    ];
-  }
-
-  if (weight && weight !== 100) {
-    return [
-      { id: 'serving', label: `serving (${weight}${metricUnit})`, unit: 'serving', grams: weight, defaultAmount: 1 },
-      { id: metricUnit, label: metricUnit, unit: metricUnit, grams: 1, defaultAmount: 100 },
-    ];
-  }
-  return undefined;
 }
 
 export function CustomFoodModal({
@@ -537,49 +449,6 @@ export function CustomFoodModal({
     }
   };
 
-  const renderMicroFields = (fields: FieldDef<MicroKey>[]) =>
-    fields.map((f) => (
-      <div key={f.key} className="space-y-1">
-        <label htmlFor={f.id} className="text-[11px] font-medium text-foreground">
-          {f.label}
-        </label>
-        <input
-          id={f.id}
-          aria-label={f.ariaLabel}
-          type="number"
-          inputMode="decimal"
-          step="any"
-          min="0"
-          value={micros[f.key]}
-          onChange={(e) => setMicros((prev) => ({ ...prev, [f.key]: e.target.value }))}
-          placeholder="0"
-          className={MICRO_INPUT_CLS}
-        />
-      </div>
-    ));
-
-  const renderMacroFields = (fields: FieldDef<MacroKey>[]) =>
-    fields.map((f) => (
-      <div key={f.key} className="space-y-1">
-        <label htmlFor={f.id} className="text-xs font-semibold text-foreground">
-          {f.label}
-        </label>
-        <input
-          id={f.id}
-          aria-label={f.ariaLabel}
-          type="number"
-          inputMode="decimal"
-          step="any"
-          min="0"
-          required={f.required}
-          value={macros[f.key]}
-          onChange={(e) => setMacros((prev) => ({ ...prev, [f.key]: e.target.value }))}
-          placeholder="0"
-          className={`${INPUT_CLS} tabular-nums`}
-        />
-      </div>
-    ));
-
   return (
     <div
       role="dialog"
@@ -852,35 +721,19 @@ export function CustomFoodModal({
           </div>
           {servingError && <p className="text-[11px] text-[var(--neutral-over)]">{servingError}</p>}
 
-          <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-            <span className="text-xs font-semibold text-foreground">
-              {basis === 'perServing'
-                ? `Nutrition Values (per ${servingSize || '1'} ${servingUnit.trim() || 'serving'})`
-                : `Nutrition Values (per 100${effectiveMetricUnit})`}
-            </span>
-            {countablePreview && <span className="text-[11px] text-muted-foreground tabular-nums">{countablePreview}</span>}
-          </div>
-
-          <div className="grid grid-cols-2 gap-2">{renderMacroFields(PRIMARY_MACRO_FIELDS)}</div>
-          <div className="grid grid-cols-3 gap-2">{renderMacroFields(SECONDARY_MACRO_FIELDS)}</div>
-
-          <div className="pt-1 space-y-2">
-            <span className="text-[11px] font-semibold text-muted-foreground block">Core Micronutrients (optional)</span>
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">{renderMicroFields(CORE_MICRO_FIELDS)}</div>
-          </div>
-
-          <div className="pt-1 border-t border-border/60">
-            <button
-              type="button"
-              aria-expanded={showExtended}
-              onClick={() => setShowExtended((prev) => !prev)}
-              className="tactile-press w-full py-1.5 flex items-center justify-between text-xs font-semibold text-muted-foreground hover:text-foreground"
-            >
-              <span>Extended Nutrients (Sugar, Sat Fat, Caffeine, Alcohol)</span>
-              {showExtended ? <ChevronUp className="w-4 h-4" aria-hidden="true" /> : <ChevronDown className="w-4 h-4" aria-hidden="true" />}
-            </button>
-            {showExtended && <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 pt-2">{renderMicroFields(EXTENDED_MICRO_FIELDS)}</div>}
-          </div>
+          <NutrientFieldsSection
+            basis={basis}
+            servingSize={servingSize}
+            servingUnit={servingUnit}
+            effectiveMetricUnit={effectiveMetricUnit}
+            countablePreview={countablePreview}
+            macros={macros}
+            micros={micros}
+            showExtended={showExtended}
+            onMacroChange={(key, value) => setMacros((prev) => ({ ...prev, [key]: value }))}
+            onMicroChange={(key, value) => setMicros((prev) => ({ ...prev, [key]: value }))}
+            onToggleExtended={() => setShowExtended((prev) => !prev)}
+          />
 
           <div className="pt-3 pb-1">
             <button
