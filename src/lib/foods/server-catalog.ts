@@ -41,9 +41,9 @@ export { sanitizeFtsQuery, getActiveCatalogManifest, getActiveCatalogGzipPath };
 const SEARCH_CACHE_MAX = 256;
 const searchResultCache = new Map<string, FoodItem[]>();
 
-let cachedClient: Client | null = null;
+let cachedConn: CatalogConnection | null = null;
 let cachedEnvCatalogDir: string | undefined = undefined;
-let initClientPromise: Promise<Client | null> | null = null;
+let initConnPromise: Promise<CatalogConnection | null> | null = null;
 
 const FTS_CANDIDATE_LITE_SQL = `WITH top_ids AS (
   SELECT rowid, bm25(foods_fts, 10.0, 5.0, 4.0, 1.0) AS fts_bm25
@@ -69,64 +69,59 @@ interface NodeSqliteDatabase {
   close(): void;
 }
 
-interface FastSearchState {
-  client: Client;
+interface CatalogConnection {
+  dbPath: string;
   sqliteDb: NodeSqliteDatabase | null;
   ftsLiteStmt: NodeSqliteStatement | null;
   rowByRowidStmt: NodeSqliteStatement | null;
+  client: Client | null;
   candidateCache: Map<string, CandidateRow[]>;
   foodItemByRowid: Map<number, FoodItem>;
 }
 
 const CANDIDATE_CACHE_MAX = 256;
 const FOOD_ITEM_CACHE_MAX = 1024;
-let fastSearchState: FastSearchState | null = null;
 
-function createFastSearchState(client: Client, dbPath: string | null): FastSearchState {
+function tryOpenNodeSqlite(dbPath: string): {
+  sqliteDb: NodeSqliteDatabase | null;
+  ftsLiteStmt: NodeSqliteStatement | null;
+  rowByRowidStmt: NodeSqliteStatement | null;
+} {
   let sqliteDb: NodeSqliteDatabase | null = null;
   let ftsLiteStmt: NodeSqliteStatement | null = null;
   let rowByRowidStmt: NodeSqliteStatement | null = null;
 
-  if (dbPath) {
-    try {
-      const getBuiltin = (process as unknown as { getBuiltinModule?: (id: string) => unknown }).getBuiltinModule;
-      const sqliteMod =
-        typeof getBuiltin === 'function'
-          ? (getBuiltin('node:sqlite') as {
-              DatabaseSync?: new (p: string, opts?: { readOnly?: boolean }) => NodeSqliteDatabase;
-            } | undefined)
-          : undefined;
-      if (sqliteMod?.DatabaseSync) {
-        sqliteDb = new sqliteMod.DatabaseSync(dbPath, { readOnly: true });
-        sqliteDb.exec('PRAGMA query_only = ON; PRAGMA temp_store = MEMORY; PRAGMA cache_size = -8000;');
-        try {
-          sqliteDb.exec('PRAGMA mmap_size = 33554432;');
-        } catch {
-          // Ignore mmap unsupported environments
-        }
-        ftsLiteStmt = sqliteDb.prepare(FTS_CANDIDATE_LITE_SQL);
-        rowByRowidStmt = sqliteDb.prepare('SELECT rowid, * FROM foods WHERE rowid = ? LIMIT 1');
-      }
-    } catch {
+  try {
+    const getBuiltin = (process as unknown as { getBuiltinModule?: (id: string) => unknown }).getBuiltinModule;
+    const sqliteMod =
+      typeof getBuiltin === 'function'
+        ? (getBuiltin('node:sqlite') as {
+            DatabaseSync?: new (p: string, opts?: { readOnly?: boolean }) => NodeSqliteDatabase;
+          } | undefined)
+        : undefined;
+    if (sqliteMod?.DatabaseSync) {
+      sqliteDb = new sqliteMod.DatabaseSync(dbPath, { readOnly: true });
+      sqliteDb.exec('PRAGMA query_only = ON; PRAGMA temp_store = MEMORY; PRAGMA cache_size = -8000;');
       try {
-        sqliteDb?.close();
+        sqliteDb.exec('PRAGMA mmap_size = 33554432;');
       } catch {
-        // ignore
+        // Ignore mmap unsupported environments
       }
-      sqliteDb = null;
-      ftsLiteStmt = null;
-      rowByRowidStmt = null;
+      ftsLiteStmt = sqliteDb.prepare(FTS_CANDIDATE_LITE_SQL);
+      rowByRowidStmt = sqliteDb.prepare('SELECT rowid, * FROM foods WHERE rowid = ? LIMIT 1');
     }
+  } catch {
+    try {
+      sqliteDb?.close();
+    } catch {
+      // ignore
+    }
+    sqliteDb = null;
+    ftsLiteStmt = null;
+    rowByRowidStmt = null;
   }
 
-  return {
-    client,
-    sqliteDb,
-    ftsLiteStmt,
-    rowByRowidStmt,
-    candidateCache: new Map<string, CandidateRow[]>(),
-    foodItemByRowid: new Map<number, FoodItem>(),
-  };
+  return { sqliteDb, ftsLiteStmt, rowByRowidStmt };
 }
 
 function toLiteCandidateRow(r: Record<string, unknown>): CandidateRow {
@@ -159,36 +154,12 @@ function toLiteCandidateRow(r: Record<string, unknown>): CandidateRow {
   };
 }
 
-function cacheRowidItem(state: FastSearchState, rowid: number, item: FoodItem): void {
-  if (state.foodItemByRowid.size >= FOOD_ITEM_CACHE_MAX) {
-    const oldest = state.foodItemByRowid.keys().next().value;
-    if (oldest !== undefined) state.foodItemByRowid.delete(oldest);
+function cacheRowidItem(conn: CatalogConnection, rowid: number, item: FoodItem): void {
+  if (conn.foodItemByRowid.size >= FOOD_ITEM_CACHE_MAX) {
+    const oldest = conn.foodItemByRowid.keys().next().value;
+    if (oldest !== undefined) conn.foodItemByRowid.delete(oldest);
   }
-  state.foodItemByRowid.set(rowid, item);
-}
-
-async function ensureFastSearchState(client: Client): Promise<FastSearchState> {
-  if (fastSearchState && fastSearchState.client === client) {
-    return fastSearchState;
-  }
-  if (fastSearchState?.sqliteDb) {
-    try {
-      fastSearchState.sqliteDb.close();
-    } catch {
-      // ignore close errors
-    }
-  }
-  let dbPath: string | null = null;
-  try {
-    const active = await getActiveCatalogGzipPath();
-    if (active) {
-      dbPath = await ensureDecompressedDbPath(active.path, active.manifest);
-    }
-  } catch {
-    dbPath = null;
-  }
-  fastSearchState = createFastSearchState(client, dbPath);
-  return fastSearchState;
+  conn.foodItemByRowid.set(rowid, item);
 }
 
 async function computeFileSha256(filePath: string): Promise<string> {
@@ -237,51 +208,61 @@ async function ensureDecompressedDbPath(
 }
 
 export function resetServerCatalogCache(): void {
-  if (fastSearchState?.sqliteDb) {
+  if (cachedConn?.sqliteDb) {
     try {
-      fastSearchState.sqliteDb.close();
+      cachedConn.sqliteDb.close();
     } catch {
       // Ignore close errors during reset
     }
   }
-  fastSearchState = null;
-  if (cachedClient) {
+  if (cachedConn?.client) {
     try {
-      cachedClient.close();
+      cachedConn.client.close();
     } catch {
       // Ignore close errors during reset
     }
   }
-  cachedClient = null;
+  cachedConn = null;
   cachedEnvCatalogDir = undefined;
-  initClientPromise = null;
+  initConnPromise = null;
   searchResultCache.clear();
 }
 
-async function getCatalogClient(): Promise<Client | null> {
+/**
+ * Opens a single read-only SQLite connection to the decompressed food catalog.
+ * Prefers Node's built-in `node:sqlite` DatabaseSync and only falls back to
+ * `@libsql/client` when `node:sqlite` is unavailable, preventing dual handles
+ * on the ~87 MB catalog file.
+ */
+async function getCatalogConnection(): Promise<CatalogConnection | null> {
   const currentEnvDir = process.env.FOOD_CATALOG_DIR?.trim();
-  if (cachedClient && cachedEnvCatalogDir === currentEnvDir) {
-    return cachedClient;
+  if (cachedConn && cachedEnvCatalogDir === currentEnvDir) {
+    return cachedConn;
   }
-  if (cachedClient && cachedEnvCatalogDir !== currentEnvDir) {
+  if (cachedConn && cachedEnvCatalogDir !== currentEnvDir) {
     resetServerCatalogCache();
   }
-  if (initClientPromise) {
-    return initClientPromise;
+  if (initConnPromise) {
+    return initConnPromise;
   }
 
-  initClientPromise = (async () => {
+  initConnPromise = (async () => {
     const active = await getActiveCatalogGzipPath();
     if (!active) {
       return null;
     }
     const dbPath = await ensureDecompressedDbPath(active.path, active.manifest);
-    const normalizedPath = dbPath.replace(/\\/g, '/');
-    const client = createClient({ url: `file:${normalizedPath}` });
-    await client.execute('PRAGMA query_only = ON');
-    await client.execute('PRAGMA temp_store = MEMORY');
-    await client.execute('PRAGMA cache_size = -8000');
-    await client.execute('PRAGMA mmap_size = 33554432').catch(() => undefined);
+    const { sqliteDb, ftsLiteStmt, rowByRowidStmt } = tryOpenNodeSqlite(dbPath);
+
+    let client: Client | null = null;
+    if (!sqliteDb) {
+      const normalizedPath = dbPath.replace(/\\/g, '/');
+      client = createClient({ url: `file:${normalizedPath}` });
+      await client.execute('PRAGMA query_only = ON');
+      await client.execute('PRAGMA temp_store = MEMORY');
+      await client.execute('PRAGMA cache_size = -8000');
+      await client.execute('PRAGMA mmap_size = 33554432').catch(() => undefined);
+    }
 
     // Warm the Rust-WASM FTS5 candidate ranker in the background/before first search;
     // falls back transparently to TypeScript if the .wasm binary is unavailable.
@@ -293,16 +274,23 @@ async function getCatalogClient(): Promise<Client | null> {
         .catch(() => false);
     }
 
-    cachedClient = client;
+    cachedConn = {
+      dbPath,
+      sqliteDb,
+      ftsLiteStmt,
+      rowByRowidStmt,
+      client,
+      candidateCache: new Map<string, CandidateRow[]>(),
+      foodItemByRowid: new Map<number, FoodItem>(),
+    };
     cachedEnvCatalogDir = currentEnvDir;
-    return client;
+    return cachedConn;
   })();
 
   try {
-    const client = await initClientPromise;
-    return client;
+    return await initConnPromise;
   } finally {
-    initClientPromise = null;
+    initConnPromise = null;
   }
 }
 
@@ -343,7 +331,7 @@ export async function searchServerCatalog(
   const cacheKey = `${tokensKey}|${limit}|${regionKey}`;
 
   const currentEnvDir = process.env.FOOD_CATALOG_DIR?.trim();
-  if (cachedClient && cachedEnvCatalogDir === currentEnvDir) {
+  if (cachedConn && cachedEnvCatalogDir === currentEnvDir) {
     const cached = searchResultCache.get(cacheKey);
     if (cached) {
       // Refresh LRU recency
@@ -353,17 +341,16 @@ export async function searchServerCatalog(
     }
   }
 
-  const client = await getCatalogClient();
-  if (!client) return [];
+  const conn = await getCatalogConnection();
+  if (!conn) return [];
 
-  const state = await ensureFastSearchState(client);
   const fetchLimit = Math.max(limit * 5, 80);
   const candCacheKey = `${tokensKey}|${fetchLimit}`;
-  let candidateList = state.candidateCache.get(candCacheKey);
+  let candidateList = conn.candidateCache.get(candCacheKey);
 
   if (candidateList) {
-    state.candidateCache.delete(candCacheKey);
-    state.candidateCache.set(candCacheKey, candidateList);
+    conn.candidateCache.delete(candCacheKey);
+    conn.candidateCache.set(candCacheKey, candidateList);
   } else {
     const candidates = new Map<string, CandidateRow>();
     const matchPlan = buildFtsMatchPlan(tokens);
@@ -374,9 +361,9 @@ export async function searchServerCatalog(
       const expr = matchPlan[i];
       if (!expr) continue;
 
-      if (state.ftsLiteStmt) {
+      if (conn.ftsLiteStmt) {
         try {
-          const rows = state.ftsLiteStmt.all(expr, innerLimit, fetchLimit);
+          const rows = conn.ftsLiteStmt.all(expr, innerLimit, fetchLimit);
           for (const row of rows) {
             const item = toLiteCandidateRow(row);
             const existing = candidates.get(item.row.id);
@@ -387,8 +374,8 @@ export async function searchServerCatalog(
         } catch {
           // Ignore malformed FTS expressions
         }
-      } else {
-        const rows = await runFtsMatchQuery(client, expr, fetchLimit);
+      } else if (conn.client) {
+        const rows = await runFtsMatchQuery(conn.client, expr, fetchLimit);
         for (const item of rows) {
           const existing = candidates.get(item.row.id);
           if (!existing || item.bm25 < existing.bm25) {
@@ -399,11 +386,11 @@ export async function searchServerCatalog(
     }
 
     candidateList = Array.from(candidates.values());
-    if (state.candidateCache.size >= CANDIDATE_CACHE_MAX) {
-      const oldest = state.candidateCache.keys().next().value;
-      if (oldest !== undefined) state.candidateCache.delete(oldest);
+    if (conn.candidateCache.size >= CANDIDATE_CACHE_MAX) {
+      const oldest = conn.candidateCache.keys().next().value;
+      if (oldest !== undefined) conn.candidateCache.delete(oldest);
     }
-    state.candidateCache.set(candCacheKey, candidateList);
+    conn.candidateCache.set(candCacheKey, candidateList);
   }
 
   if (candidateList.length === 0) return [];
@@ -414,17 +401,17 @@ export async function searchServerCatalog(
   });
 
   let result: FoodItem[];
-  if (state.rowByRowidStmt) {
+  if (conn.rowByRowidStmt) {
     result = new Array<FoodItem>(ranked.length);
     let writeIdx = 0;
     for (const rankedRow of ranked) {
       const rowid = rankedRow.rowid;
-      let item = state.foodItemByRowid.get(rowid);
+      let item = conn.foodItemByRowid.get(rowid);
       if (!item) {
-        const fullRow = state.rowByRowidStmt.get(rowid);
+        const fullRow = conn.rowByRowidStmt.get(rowid);
         if (fullRow) {
           item = catalogRowToFoodItem(rowRecordToCatalogFoodRow(fullRow));
-          cacheRowidItem(state, rowid, item);
+          cacheRowidItem(conn, rowid, item);
         }
       }
       if (item) result[writeIdx++] = item;
@@ -448,8 +435,8 @@ export async function lookupServerCatalogBarcode(barcode: string): Promise<FoodI
   const rawDigits = barcode.replace(/\D+/g, '');
   if (!normalized && rawDigits.length < 8) return null;
 
-  const client = await getCatalogClient();
-  if (!client) return null;
+  const conn = await getCatalogConnection();
+  if (!conn) return null;
 
   const candidates = Array.from(
     new Set([normalized, rawDigits].filter((v): v is string => Boolean(v && v.length >= 8)))
@@ -458,14 +445,39 @@ export async function lookupServerCatalogBarcode(barcode: string): Promise<FoodI
 
   const primaryCandidate = normalized ?? candidates[0] ?? '';
   const placeholders = candidates.map(() => '?').join(', ');
-  const res = await client.execute({
-    sql: `SELECT *
+  const directSql = `SELECT rowid, *
           FROM foods
           WHERE barcode IN (${placeholders})
           ORDER BY CASE WHEN barcode = ? THEN 0 ELSE 1 END,
                    accuracy_tier ASC,
                    search_rank DESC
-          LIMIT 1`,
+          LIMIT 1`;
+  const aliasSql = `SELECT f.rowid, f.*
+            FROM food_barcode_aliases b
+            JOIN foods f ON f.id = b.canonical_id
+            WHERE b.barcode IN (${placeholders})
+            ORDER BY CASE WHEN b.barcode = ? THEN 0 ELSE 1 END,
+                     f.accuracy_tier ASC,
+                     f.search_rank DESC
+            LIMIT 1`;
+
+  if (conn.sqliteDb) {
+    const firstRow = conn.sqliteDb.prepare(directSql).get(...candidates, primaryCandidate);
+    if (firstRow) {
+      return catalogRowToFoodItem(rowRecordToCatalogFoodRow(firstRow));
+    }
+    try {
+      const firstAliasRow = conn.sqliteDb.prepare(aliasSql).get(...candidates, primaryCandidate);
+      if (!firstAliasRow) return null;
+      return catalogRowToFoodItem(rowRecordToCatalogFoodRow(firstAliasRow));
+    } catch {
+      return null;
+    }
+  }
+
+  if (!conn.client) return null;
+  const res = await conn.client.execute({
+    sql: directSql,
     args: [...candidates, primaryCandidate],
   });
 
@@ -475,15 +487,8 @@ export async function lookupServerCatalogBarcode(barcode: string): Promise<FoodI
   }
 
   try {
-    const aliasRes = await client.execute({
-      sql: `SELECT f.rowid, f.*
-            FROM food_barcode_aliases b
-            JOIN foods f ON f.id = b.canonical_id
-            WHERE b.barcode IN (${placeholders})
-            ORDER BY CASE WHEN b.barcode = ? THEN 0 ELSE 1 END,
-                     f.accuracy_tier ASC,
-                     f.search_rank DESC
-            LIMIT 1`,
+    const aliasRes = await conn.client.execute({
+      sql: aliasSql,
       args: [...candidates, primaryCandidate],
     });
     const firstAliasRow = aliasRes.rows[0];
@@ -505,20 +510,31 @@ export async function resolveServerLegacyIds(
   );
   if (uniqueIds.length === 0) return result;
 
-  const client = await getCatalogClient();
-  if (!client) return result;
+  const conn = await getCatalogConnection();
+  if (!conn) return result;
 
   const CHUNK_SIZE = 500;
   for (let i = 0; i < uniqueIds.length; i += CHUNK_SIZE) {
     const chunk = uniqueIds.slice(i, i + CHUNK_SIZE);
     const placeholders = chunk.map(() => '?').join(', ');
-    const res = await client.execute({
-      sql: `SELECT a.legacy_id, f.rowid, f.*
+    const sql = `SELECT a.legacy_id, f.rowid, f.*
             FROM food_id_aliases a
             JOIN foods f ON f.id = a.canonical_id
-            WHERE a.legacy_id IN (${placeholders})`,
-      args: chunk,
-    });
+            WHERE a.legacy_id IN (${placeholders})`;
+
+    if (conn.sqliteDb) {
+      const rows = conn.sqliteDb.prepare(sql).all(...chunk);
+      for (const row of rows) {
+        const legacyId = String(row.legacy_id ?? '');
+        if (legacyId) {
+          result.set(legacyId, catalogRowToFoodItem(rowRecordToCatalogFoodRow(row)));
+        }
+      }
+      continue;
+    }
+
+    if (!conn.client) continue;
+    const res = await conn.client.execute({ sql, args: chunk });
 
     for (const row of res.rows) {
       const legacyId = String(row.legacy_id ?? '');
