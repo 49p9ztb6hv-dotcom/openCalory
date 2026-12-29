@@ -29,7 +29,7 @@ const getEffectiveTotalGrams = (recipe: CustomRecipe): number =>
 export function offsetIsoDate(isoDate: string, days: number): string {
   const parts = (isoDate || '').split('-').map(Number);
   const d = parts.length === 3 && !parts.some(isNaN)
-    ? new Date(parts[0], parts[1] - 1, parts[2] + days)
+    ? new Date(parts[0] ?? 1970, (parts[1] ?? 1) - 1, (parts[2] ?? 1) + days)
     : (() => { const now = new Date(); now.setDate(now.getDate() + days); return now; })();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
@@ -62,7 +62,7 @@ export function calculateRecipeTotals(ingredients: CustomRecipeIngredient[], gra
       : typeof ing.gramsPerUnit === 'number' && Number.isFinite(ing.gramsPerUnit) ? ing.gramsPerUnit * amt
       : typeof ing.servingSize === 'number' && ing.servingSize > 0 && (ing.unit === 'serving' || ing.unit === 'servings' || ing.unit === 'srv')
         ? ing.servingSize * amt : amt;
-    totalGrams += weight;
+    totalGrams += weight ?? 0;
     const snap = ing.nutritionSnapshot;
     if (snap) {
       calories += Number(snap.calories) || 0;

@@ -159,7 +159,7 @@ function findSingleTargetIndex(items: AiDraftItem[], targetQuery: string): numbe
     if (low.includes(q) || qTokens.every((t) => low.includes(t))) acc.push(idx);
     return acc;
   }, []);
-  return matched.length === 1 ? matched[0] : -1;
+  return matched.length === 1 ? (matched[0] ?? -1) : -1;
 }
 
 /** Resolves unambiguous single-intent portion/removal instructions locally in 0ms. */
@@ -168,7 +168,7 @@ export function tryDeterministicRefine(items: AiDraftItem[], instruction: string
   if (!raw || items.length === 0 || QUALITATIVE_REFINE_PATTERN.test(raw)) return null;
 
   const removeMatch = raw.match(/^(?:please\s+)?(?:remove|delete|drop|omit|without|no)\s+(?:the\s+)?([a-z0-9\s()-]+)$/i);
-  if (removeMatch && items.length > 1) {
+  if (removeMatch?.[1] && items.length > 1) {
     const idx = findSingleTargetIndex(items, removeMatch[1]);
     if (idx !== -1) return items.filter((_, i) => i !== idx);
   }
@@ -176,7 +176,7 @@ export function tryDeterministicRefine(items: AiDraftItem[], instruction: string
   const gramMatch = raw.match(
     /^(?:please\s+)?(?:make|set|change|update)\s+(?:the\s+)?([a-z0-9\s()-]+?)\s+(?:to\s+)?(\d+(?:\.\d+)?)\s*(?:g|grams?)$/i
   );
-  if (gramMatch) {
+  if (gramMatch?.[1] && gramMatch[2]) {
     const grams = parseFloat(gramMatch[2]);
     if (Number.isFinite(grams) && grams > 0) {
       const idx = findSingleTargetIndex(items, gramMatch[1]);
@@ -185,7 +185,7 @@ export function tryDeterministicRefine(items: AiDraftItem[], instruction: string
   }
 
   const scaleMatch = raw.match(/^(?:please\s+)?(double|triple|halve|half)\s+(?:the\s+)?([a-z0-9\s()-]+)$/i);
-  if (scaleMatch) {
+  if (scaleMatch?.[1] && scaleMatch[2]) {
     const verb = scaleMatch[1].toLowerCase();
     const factor = verb === 'double' ? 2 : verb === 'triple' ? 3 : 0.5;
     const idx = findSingleTargetIndex(items, scaleMatch[2]);

@@ -82,7 +82,7 @@ const ANALYTICS_WEEKDAY_FROM_DOW = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 's
 
 function daysInMonthGregorian(y: number, m: number): number {
   if (m === 2 && ((y % 4 === 0 && y % 100 !== 0) || y % 400 === 0)) return 29;
-  return ANALYTICS_MONTH_DAYS[m];
+  return ANALYTICS_MONTH_DAYS[m] ?? 30;
 }
 
 function formatYmd(y: number, m: number, d: number): string {
@@ -184,7 +184,8 @@ export function computeRangeAnalytics(
     weekFiber = new Float64Array(7);
     const sched = goals.weeklySchedule!;
     for (let dow = 0; dow < 7; dow++) {
-      const row = sched[ANALYTICS_WEEKDAY_FROM_DOW[dow]];
+      const weekdayKey = ANALYTICS_WEEKDAY_FROM_DOW[dow];
+      const row = weekdayKey ? sched[weekdayKey] : undefined;
       if (row) {
         weekCal[dow] = Math.round(safePos(Number.isFinite(row.calories) ? row.calories : (goals.dailyCalories ?? 2000)));
         weekPro[dow] = round1(safePos(Number.isFinite(row.proteinG) ? row.proteinG : (goals.proteinG ?? 150)));
@@ -270,11 +271,11 @@ export function computeRangeAnalytics(
       targetFiber = tdFiber;
     } else if (useCycling) {
       if (startMs !== null) {
-        targetCalories = weekCal![dow];
-        targetProtein = weekPro![dow];
-        targetCarbs = weekCarbs![dow];
-        targetFat = weekFat![dow];
-        targetFiber = weekFiber![dow];
+        targetCalories = weekCal![dow] ?? goals.dailyCalories;
+        targetProtein = weekPro![dow] ?? goals.proteinG;
+        targetCarbs = weekCarbs![dow] ?? goals.carbsG;
+        targetFat = weekFat![dow] ?? goals.fatG;
+        targetFiber = weekFiber![dow] ?? goals.fiberG;
       } else {
         targetCalories = fallbackTarget!.cal;
         targetProtein = fallbackTarget!.pro;
@@ -431,9 +432,9 @@ export function computeLoggingStreak(
   const list = dots ?? [];
   const loggedCount = list.filter((d) => d.hasLogs).length;
   let i = list.length - 1;
-  if (i >= 0 && !list[i].hasLogs) i -= 1;
+  if (i >= 0 && !list[i]?.hasLogs) i -= 1;
   let currentStreak = 0;
-  while (i >= 0 && list[i].hasLogs) {
+  while (i >= 0 && list[i]?.hasLogs) {
     currentStreak += 1;
     i -= 1;
   }

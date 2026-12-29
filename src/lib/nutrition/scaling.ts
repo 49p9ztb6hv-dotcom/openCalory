@@ -91,18 +91,18 @@ export function formatPortionUnit(amount: number, unit: string): string {
 
 function parseLeadingCount(raw: string): { count: number; rest: string } | null {
   const mixed = raw.match(/^(\d+)\s+(\d+)\s*\/\s*(\d+)\s+(.+)$/);
-  if (mixed) {
+  if (mixed?.[1] && mixed[2] && mixed[3] && mixed[4]) {
     const den = Number(mixed[3]);
     if (den > 0) return { count: Number(mixed[1]) + Number(mixed[2]) / den, rest: mixed[4].trim() };
   }
   const frac = raw.match(/^(\d+)\s*\/\s*(\d+)\s+(.+)$/);
-  if (frac) {
+  if (frac?.[1] && frac[2] && frac[3]) {
     const num = Number(frac[1]);
     const den = Number(frac[2]);
     if (num > 0 && den > 0) return { count: num / den, rest: frac[3].trim() };
   }
   const num = raw.match(/^(\d+(?:\.\d+)?)\s*(.+)$/);
-  if (num) {
+  if (num?.[1] && num[2]) {
     const count = Number(num[1]);
     if (Number.isFinite(count) && count > 0) return { count, rest: num[2].trim() };
   }
@@ -111,22 +111,23 @@ function parseLeadingCount(raw: string): { count: number; rest: string } | null 
 
 function lookupHouseholdUnit(text: string): string | null {
   const tokens = text.toLowerCase().replace(/[^a-z.\-\s]/g, ' ').trim().split(/\s+/).filter(Boolean);
-  if (tokens.length === 0) return null;
+  const first = tokens[0];
+  if (!first) return null;
   if (tokens.length >= 2) {
-    const two = `${tokens[0]} ${tokens[1]}`;
+    const two = `${first} ${tokens[1]}`;
     const hit = HOUSEHOLD_UNIT_ALIASES[two] ?? HOUSEHOLD_UNIT_ALIASES[two.replace(/\./g, '')];
     if (hit) return hit;
   }
-  return HOUSEHOLD_UNIT_ALIASES[tokens[0]] ?? HOUSEHOLD_UNIT_ALIASES[tokens[0].replace(/\./g, '')] ?? null;
+  return HOUSEHOLD_UNIT_ALIASES[first] ?? HOUSEHOLD_UNIT_ALIASES[first.replace(/\./g, '')] ?? null;
 }
 
 /** Parses a household serving string into a positive count and canonical unit, or null. */
 export function parseHouseholdServingText(text: string): { count: number; unit: string } | null {
   if (typeof text !== 'string') return null;
-  const cleaned = text
+  const cleaned = (text
     .replace(/\([^)]*\)/g, ' ')
     .replace(/(\d+(?:\.\d+)?)\s*(g|gr|grams|ml|kg|l)\b/gi, ' ')
-    .split(',')[0]
+    .split(',')[0] ?? '')
     .trim();
   if (!cleaned) return null;
 

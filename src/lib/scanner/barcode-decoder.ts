@@ -52,7 +52,7 @@ export function computeCoverRoi(videoWidth: number, videoHeight: number, contain
 export function rgbaToLuminance(rgba: Uint8ClampedArray, width: number, height: number, out?: Uint8ClampedArray): Uint8ClampedArray {
   const total = width * height;
   const lum = out && out.length === total ? out : new Uint8ClampedArray(total);
-  for (let i = 0, j = 0; j < total; i += 4, j++) lum[j] = (rgba[i] + (rgba[i + 1] << 1) + rgba[i + 2]) >> 2;
+  for (let i = 0, j = 0; j < total; i += 4, j++) lum[j] = ((rgba[i] ?? 0) + ((rgba[i + 1] ?? 0) << 1) + (rgba[i + 2] ?? 0)) >> 2;
   return lum;
 }
 
@@ -62,7 +62,7 @@ export function rotateLuminance90CW(lum: Uint8ClampedArray, width: number, heigh
   for (let y = 0; y < height; y++) {
     const rowOffset = y * width;
     const targetCol = height - 1 - y;
-    for (let x = 0; x < width; x++) rotated[x * height + targetCol] = lum[rowOffset + x];
+    for (let x = 0; x < width; x++) rotated[x * height + targetCol] = lum[rowOffset + x] ?? 0;
   }
   return rotated;
 }

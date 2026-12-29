@@ -100,7 +100,7 @@ export function IntakeTrendChart({ days, mode, className = '' }: IntakeTrendChar
               />
             ))}
             {clean.map((d, i) => {
-              const x = geo.xs[i] - geo.barW / 2;
+              const x = (geo.xs[i] ?? 0) - geo.barW / 2;
               const opacity = scrub.active === null || scrub.active === i ? 1 : 0.55;
               const elements: ReactNode[] = [];
               if (d.logged) {

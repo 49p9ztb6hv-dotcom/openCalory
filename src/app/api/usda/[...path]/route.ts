@@ -33,6 +33,7 @@ async function handleGet(
   const isFoodDetailPath =
     pathSegments.length === 2 &&
     pathSegments[0] === 'food' &&
+    typeof pathSegments[1] === 'string' &&
     /^\d+$/.test(pathSegments[1]);
 
   if (!isSearchPath && !isFoodDetailPath) {

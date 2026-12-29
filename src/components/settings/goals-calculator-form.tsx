@@ -142,10 +142,10 @@ const formatHeightCmInput = (heightCm: number): string =>
 
 const buildDefaultMicroTargets = (): Record<string, number> => ({
   ...DEFAULT_RDA_MICROS,
-  saturatedFatG: DEFAULT_EXTENDED_TARGETS.saturatedFatG,
-  addedSugarG: DEFAULT_EXTENDED_TARGETS.addedSugarG,
-  cholesterolMg: DEFAULT_EXTENDED_TARGETS.cholesterolMg,
-  caffeineMg: DEFAULT_EXTENDED_TARGETS.caffeineMg,
+  saturatedFatG: DEFAULT_EXTENDED_TARGETS.saturatedFatG ?? 20,
+  addedSugarG: DEFAULT_EXTENDED_TARGETS.addedSugarG ?? 25,
+  cholesterolMg: DEFAULT_EXTENDED_TARGETS.cholesterolMg ?? 300,
+  caffeineMg: DEFAULT_EXTENDED_TARGETS.caffeineMg ?? 400,
 });
 
 const toDailyMacroTargets = (t: {
@@ -1036,6 +1036,7 @@ export function GoalsCalculatorForm() {
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
                   {EXTENDED_BOUND_KEYS.map((key) => {
                     const meta = EXTENDED_NUTRIENT_METADATA[key];
+                    if (!meta) return null;
                     return renderMicroInput(key, meta.name, meta.unit, DEFAULT_EXTENDED_TARGETS[key] ?? 0);
                   })}
                 </div>

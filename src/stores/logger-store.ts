@@ -94,7 +94,7 @@ export function getTodayIsoDate(): string {
 export function formatHumanDate(iso: string): string {
   const parts = (iso || '').split('-').map(Number);
   if (parts.length !== 3 || parts.some(isNaN)) return iso;
-  const [y, m, day] = parts;
+  const [y = 1970, m = 1, day = 1] = parts;
   const dateObj = new Date(y, m - 1, day);
   const monthName = dateObj.toLocaleDateString('en-US', { month: 'short' });
   const todayIso = getTodayIsoDate();

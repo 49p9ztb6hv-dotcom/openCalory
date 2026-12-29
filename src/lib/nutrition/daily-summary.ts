@@ -250,7 +250,7 @@ export function aggregateDailySummary(
         const sv = typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : 0;
         const idx = STD_MICRO_INDEX.get(k);
         if (idx !== undefined) {
-          stdMicroScratch[idx] += sv;
+          stdMicroScratch[idx] = (stdMicroScratch[idx] ?? 0) + sv;
         } else {
           if (!extraMicrosSum) extraMicrosSum = {};
           extraMicrosSum[k] = (extraMicrosSum[k] ?? 0) + sv;
@@ -276,9 +276,11 @@ export function aggregateDailySummary(
   const micros: Record<string, MicroMetric> = {};
   for (let i = 0; i < STD_MICRO_COUNT; i++) {
     const key = STD_MICRO_KEYS[i];
+    const meta = STD_MICRO_META[i];
+    if (!key || !meta) continue;
     const targetVal = microTargets?.[key];
-    const target = targetVal !== undefined ? targetVal : STD_MICRO_DEFAULTS[i];
-    micros[key] = buildMicroMetricDirect(STD_MICRO_META[i], stdMicroScratch[i], target);
+    const target = targetVal !== undefined ? targetVal : (STD_MICRO_DEFAULTS[i] ?? 0);
+    micros[key] = buildMicroMetricDirect(meta, stdMicroScratch[i] ?? 0, target);
   }
 
   if (microTargets && microTargets !== DEFAULT_RDA_MICROS) {
@@ -294,7 +296,7 @@ export function aggregateDailySummary(
     for (const key in extraMicrosSum) {
       if (!Object.prototype.hasOwnProperty.call(extraMicrosSum, key) || key in micros) continue;
       const meta = getMicronutrientMeta(key);
-      micros[key] = buildMicroMetricDirect(meta, extraMicrosSum[key], 0);
+      micros[key] = buildMicroMetricDirect(meta, extraMicrosSum[key] ?? 0, 0);
     }
   }
 

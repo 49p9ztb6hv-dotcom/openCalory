@@ -271,7 +271,7 @@ function CommandPaletteDialog() {
             actions.map((action, idx) => {
               const Icon = action.icon;
               const isHighlighted = idx === safeActiveIndex;
-              const showSectionHeader = action.section !== (idx > 0 ? actions[idx - 1].section : null);
+              const showSectionHeader = action.section !== (idx > 0 ? (actions[idx - 1]?.section ?? null) : null);
               const rowClasses = `relative tactile-press w-full flex items-center justify-between gap-3 px-3 py-2 rounded-lg text-left transition-colors ${
                 isHighlighted ? "text-foreground" : "text-foreground/90 hover:bg-surface-elevated/60"
               }`;

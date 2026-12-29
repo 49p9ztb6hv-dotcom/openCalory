@@ -118,7 +118,8 @@ function extractFoodGroupsMask(category?: string): number {
   if (!category || !category.trim()) return 0;
   let mask = 0;
   for (let i = 0; i < FOOD_GROUP_PATTERNS.length; i++) {
-    if (FOOD_GROUP_PATTERNS[i].test(category)) mask |= 1 << i;
+    const pattern = FOOD_GROUP_PATTERNS[i];
+    if (pattern && pattern.test(category)) mask |= 1 << i;
   }
   return mask;
 }
@@ -128,9 +129,9 @@ function extractCoreTokensFromCanonical(canonical: string): Set<string> {
   if (!canonical) return new Set();
   const all = canonical.split(' ');
   const filtered = new Set<string>();
-  for (let i = 0; i < all.length; i++) if (all[i] && !PASS_C_NOISE_TOKENS.has(all[i])) filtered.add(all[i]);
+  for (const tok of all) if (tok && !PASS_C_NOISE_TOKENS.has(tok)) filtered.add(tok);
   if (filtered.size > 0) return filtered;
-  for (let i = 0; i < all.length; i++) if (all[i]) filtered.add(all[i]);
+  for (const tok of all) if (tok) filtered.add(tok);
   return filtered;
 }
 
@@ -262,7 +263,7 @@ function createCompileCluster(item: CatalogFoodInput, index: number): CompileClu
 
 function mergeCompileClusters(target: CompileCluster, source: CompileCluster): void {
   target.firstIndex = Math.min(target.firstIndex, source.firstIndex);
-  for (let i = 0; i < source.members.length; i++) target.members.push(source.members[i]);
+  for (const member of source.members) target.members.push(member);
   if (!target.barcode && source.barcode) target.barcode = source.barcode;
   const cmp = compareCandidatePriority(source.rep, target.rep);
   if (cmp < 0 || (cmp === 0 && source.repIndex < target.repIndex)) {
@@ -286,7 +287,9 @@ export function deduplicateCatalogRecords(inputs: CatalogFoodInput[]): DedupeCom
   const byId = new Map<string, CompileCluster>();
   const byBarcode = new Map<string, CompileCluster[]>();
   for (let i = 0; i < inputs.length; i++) {
-    const cluster = createCompileCluster(inputs[i], i);
+    const inputItem = inputs[i];
+    if (!inputItem) continue;
+    const cluster = createCompileCluster(inputItem, i);
     const idMatch = byId.get(cluster.rep.id);
     if (idMatch) {
       mergeCompileClusters(idMatch, cluster);
@@ -343,12 +346,13 @@ export function deduplicateCatalogRecords(inputs: CatalogFoodInput[]): DedupeCom
     const candidates = new Set<number>();
     for (let t = 0; t < Math.min(prefixLen, buckets.length); t++) {
       const b = buckets[t];
-      if (b) for (let j = 0; j < b.length; j++) candidates.add(b[j]);
+      if (b) for (const idx of b) candidates.add(idx);
     }
 
     let matchedIdx = -1;
     for (const idx of candidates) {
       const target = passCClusters[idx];
+      if (!target) continue;
       const maxSize = Math.max(target.coreTokens.size, tokenCount);
       if (maxSize === 0 || Math.min(target.coreTokens.size, tokenCount) / maxSize < 0.75) continue;
       if (target.brand !== cluster.brand || !canMergeCompileClusters(target, cluster)) continue;
@@ -358,7 +362,8 @@ export function deduplicateCatalogRecords(inputs: CatalogFoodInput[]): DedupeCom
       break;
     }
 
-    if (matchedIdx !== -1) { mergeCompileClusters(passCClusters[matchedIdx], cluster); indexClusterTokens(matchedIdx, passCClusters[matchedIdx]); }
+    const matchedTarget = matchedIdx !== -1 ? passCClusters[matchedIdx] : undefined;
+    if (matchedTarget) { mergeCompileClusters(matchedTarget, cluster); indexClusterTokens(matchedIdx, matchedTarget); }
     else { const newIdx = passCClusters.length; passCClusters.push(cluster); indexClusterTokens(newIdx, cluster); }
   }
 
@@ -367,7 +372,9 @@ export function deduplicateCatalogRecords(inputs: CatalogFoodInput[]): DedupeCom
   const legacyAliases = new Map<string, string>();
   for (const cluster of passCClusters) {
     const sorted = [...cluster.members].sort((a, b) => compareCandidatePriority(a.item, b.item) || a.index - b.index);
-    const winner = sorted[0].item;
+    const firstMember = sorted[0];
+    if (!firstMember) continue;
+    const winner = firstMember.item;
     const losers = sorted.slice(1).map((m) => m.item);
     const mergedServingOptions = mergeServingOptions(winner.servingOptions, ...losers.map((l) => l.servingOptions));
     const mergedAliases = mergeAliases(winner.name, winner.aliases, losers);
@@ -405,7 +412,7 @@ function buildCoreKeyFromCanonical(canonicalKey: string): string {
   const src = filtered.length > 0 ? filtered : parts;
   if (src.length <= 1) return src[0] || '';
   src.sort();
-  let out = src[0];
+  let out = src[0] ?? '';
   let prev = out;
   for (let i = 1; i < src.length; i++) {
     const cur = src[i];
@@ -449,7 +456,10 @@ export function deduplicateSearchResults(items: FoodItem[], aliasMap?: Map<strin
   };
   const findMatch = (cands: number[] | undefined, incoming: SearchSlot, kind: 'id' | 'barcode' | 'canonicalKey' | 'unbrandedCore'): number => {
     if (!cands) return -1;
-    for (const idx of cands) if (canCollapseSearchItems(slots[idx], incoming, kind)) return idx;
+    for (const idx of cands) {
+      const slot = slots[idx];
+      if (slot && canCollapseSearchItems(slot, incoming, kind)) return idx;
+    }
     return -1;
   };
 
@@ -468,8 +478,8 @@ export function deduplicateSearchResults(items: FoodItem[], aliasMap?: Map<strin
     if (matchedIdx === -1 && incoming.canonicalKey) matchedIdx = findMatch(byKey.get(incoming.canonicalKey), incoming, 'canonicalKey');
     if (matchedIdx === -1 && incoming.brand === '' && incoming.coreKey) matchedIdx = findMatch(byCore.get(incoming.coreKey), incoming, 'unbrandedCore');
 
-    if (matchedIdx !== -1) {
-      const existing = slots[matchedIdx];
+    const existing = matchedIdx !== -1 ? slots[matchedIdx] : undefined;
+    if (existing) {
       const incomingWins =
         existing.isCustom && !incoming.isCustom ? false
         : !existing.isCustom && incoming.isCustom ? true

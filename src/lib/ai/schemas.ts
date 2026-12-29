@@ -239,7 +239,7 @@ export function parseAiJsonResponse<T>(rawText: string, schema: z.ZodType<T>): T
 
   // Strip markdown code fences if present (e.g. ```json ... ``` or ``` ... ```)
   const codeFenceMatch = text.match(/```(?:json)?\s*([\s\S]*?)\s*```/i);
-  if (codeFenceMatch) {
+  if (codeFenceMatch?.[1]) {
     text = codeFenceMatch[1].trim();
   }
 

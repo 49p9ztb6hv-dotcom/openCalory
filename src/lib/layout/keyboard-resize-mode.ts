@@ -42,7 +42,7 @@ export function setKeyboardResizeMode(doc: Document, mode: KeyboardResizeMode): 
   const others = meta.content
     .split(",")
     .map((s) => s.trim())
-    .filter((s) => s && s.split("=")[0].trim() !== WIDGET_KEY);
+    .filter((s) => s && (s.split("=")[0] ?? "").trim() !== WIDGET_KEY);
   meta.content = [...others, `${WIDGET_KEY}=${mode}`].join(", ");
   return true;
 }

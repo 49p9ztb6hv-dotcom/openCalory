@@ -149,14 +149,14 @@ function damerauLevenshteinCore(a: string, b: string, bounded2: boolean): number
       else curr[jStart - 1] = 3;
       let currMin = 3;
       for (let j = jStart; j <= jEnd; j++) {
-        const bj = bCodes[j - 1];
-        let val = prev1[j] + 1;
-        const ins = curr[j - 1] + 1;
+        const bj = bCodes[j - 1] ?? 0;
+        let val = (prev1[j] ?? 0) + 1;
+        const ins = (curr[j - 1] ?? 0) + 1;
         if (ins < val) val = ins;
-        const sub = prev1[j - 1] + (ai === bj ? 0 : 1);
+        const sub = (prev1[j - 1] ?? 0) + (ai === bj ? 0 : 1);
         if (sub < val) val = sub;
-        if (i > 1 && j > 1 && ai === bCodes[j - 2] && aiPrev === bj) {
-          const trans = prev2[j - 2] + 1;
+        if (i > 1 && j > 1 && ai === (bCodes[j - 2] ?? -1) && aiPrev === bj) {
+          const trans = (prev2[j - 2] ?? 0) + 1;
           if (trans < val) val = trans;
         }
         curr[j] = val;
@@ -171,7 +171,7 @@ function damerauLevenshteinCore(a: string, b: string, bounded2: boolean): number
       prev1 = curr;
       curr = tmp;
     }
-    const res = prev1[lb];
+    const res = prev1[lb] ?? 3;
     return res > 2 ? 3 : res;
   }
 
@@ -182,14 +182,14 @@ function damerauLevenshteinCore(a: string, b: string, bounded2: boolean): number
     const ai = a.charCodeAt(start + i - 1);
     let bjPrev = -1;
     for (let j = 1; j <= lb; j++) {
-      const bj = bCodes[j - 1];
-      let val = prev1[j] + 1;
-      const ins = curr[j - 1] + 1;
+      const bj = bCodes[j - 1] ?? 0;
+      let val = (prev1[j] ?? 0) + 1;
+      const ins = (curr[j - 1] ?? 0) + 1;
       if (ins < val) val = ins;
-      const sub = prev1[j - 1] + (ai === bj ? 0 : 1);
+      const sub = (prev1[j - 1] ?? 0) + (ai === bj ? 0 : 1);
       if (sub < val) val = sub;
       if (i > 1 && j > 1 && ai === bjPrev && aiPrev === bj) {
-        const trans = prev2[j - 2] + 1;
+        const trans = (prev2[j - 2] ?? 0) + 1;
         if (trans < val) val = trans;
       }
       curr[j] = val;
@@ -201,7 +201,7 @@ function damerauLevenshteinCore(a: string, b: string, bounded2: boolean): number
     prev1 = curr;
     curr = tmp;
   }
-  return prev1[lb];
+  return prev1[lb] ?? 0;
 }
 
 export const damerauLevenshtein = (a: string, b: string): number => damerauLevenshteinCore(a, b, false);
@@ -234,8 +234,7 @@ export function normalizeForScoring(text: string): string {
 export function bestTokenMatchScore(queryToken: string, fieldTokens: string[]): number {
   let best = 0;
   const qLen = queryToken.length;
-  for (let i = 0; i < fieldTokens.length; i++) {
-    const ft = fieldTokens[i];
+  for (const ft of fieldTokens) {
     if (ft === queryToken) return 1.0;
     const fLen = ft.length;
     if (
@@ -262,8 +261,7 @@ export function bestTokenMatchScore(queryToken: string, fieldTokens: string[]): 
 function hasExactWholeWordInTokens(qt: string, tokens: string[]): boolean {
   const qLen = qt.length;
   const trimS = qLen > 3 && qt.charCodeAt(qLen - 1) === 115;
-  for (let i = 0; i < tokens.length; i++) {
-    const t = tokens[i];
+  for (const t of tokens) {
     if (t === qt) return true;
     if (t.length === qLen + 1 && t.charCodeAt(qLen) === 115 && t.startsWith(qt)) return true;
     if (trimS && t.length === qLen - 1 && qt.startsWith(t)) return true;
@@ -300,20 +298,19 @@ function scoreCandidatePrecomp(
   const qtLen = queryTokens.length;
 
   let allQueryTokensExactInName = qtLen > 0;
-  for (let i = 0; i < qtLen && allQueryTokensExactInName; i++) {
-    if (!hasExactWholeWordInTokens(queryTokens[i], nameTokens)) allQueryTokensExactInName = false;
+  for (const qt of queryTokens) {
+    if (!hasExactWholeWordInTokens(qt, nameTokens)) { allQueryTokensExactInName = false; break; }
   }
 
   let bestAliasPrecision = 0;
   let exactAliasMatch = false;
-  for (let i = 0; i < aliasParts.length; i++) {
-    const aliasPart = aliasParts[i];
+  for (const aliasPart of aliasParts) {
     if (aliasPart === queryNorm) exactAliasMatch = true;
     if (qtLen > 0) {
       const aTokens = aliasPart.split(' ');
       let allInAlias = true;
-      for (let j = 0; j < qtLen; j++) {
-        if (!hasExactWholeWordInTokens(queryTokens[j], aTokens)) { allInAlias = false; break; }
+      for (const qt of queryTokens) {
+        if (!hasExactWholeWordInTokens(qt, aTokens)) { allInAlias = false; break; }
       }
       if (allInAlias) {
         const precision = Math.min(1, qtLen / Math.max(aTokens.length, 1));
@@ -341,14 +338,13 @@ function scoreCandidatePrecomp(
     score += 18;
   }
 
-  for (let i = 0; i < nameTokens.length; i++) {
-    if (SUBPART_PENALTY_TOKENS.has(nameTokens[i]) && !queryTokenSet.has(nameTokens[i])) score -= 32;
+  for (const nt of nameTokens) {
+    if (SUBPART_PENALTY_TOKENS.has(nt) && !queryTokenSet.has(nt)) score -= 32;
   }
 
   let matchedCount = 0;
   let tokenScoreSum = 0;
-  for (let i = 0; i < qtLen; i++) {
-    const qt = queryTokens[i];
+  for (const qt of queryTokens) {
     const best = Math.max(
       bestTokenMatchScore(qt, nameTokens),
       aliasTokens.length > 0 ? bestTokenMatchScore(qt, aliasTokens) * 0.9 : 0,
@@ -384,10 +380,10 @@ export function rankCandidatesJs(
   const queryNorm = queryTokens.join(' ');
   const queryTokenSet = new Set(queryTokens);
   const regionUpper = options?.region ? options.region.trim().toUpperCase() : undefined;
-  const scored = new Array<{ candidate: CandidateRow; score: number }>(n);
-  for (let i = 0; i < n; i++) {
-    scored[i] = { candidate: list[i], score: scoreCandidatePrecomp(list[i], queryTokens, queryTokenSet, queryNorm, regionUpper) };
-  }
+  const scored: Array<{ candidate: CandidateRow; score: number }> = list.map((candidate) => ({
+    candidate,
+    score: scoreCandidatePrecomp(candidate, queryTokens, queryTokenSet, queryNorm, regionUpper),
+  }));
   scored.sort((a, b) => {
     if (b.score !== a.score) return b.score - a.score;
     if (a.candidate.row.accuracy_tier !== b.candidate.row.accuracy_tier) {
@@ -398,10 +394,7 @@ export function rankCandidatesJs(
     }
     return a.candidate.row.name.length - b.candidate.row.name.length;
   });
-  const take = Math.min(n, limit);
-  const out = new Array<CatalogFoodRow>(take);
-  for (let i = 0; i < take; i++) out[i] = scored[i].candidate.row;
-  return out;
+  return scored.slice(0, limit).map((s) => s.candidate.row);
 }
 
 export function rankCandidates(

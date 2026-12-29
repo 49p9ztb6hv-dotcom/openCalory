@@ -27,7 +27,7 @@ function getTodayIsoDate(): string {
 
 function parseIsoMonth(iso: string): { year: number; month: number } {
   const parts = (iso || '').split('-').map(Number);
-  if (parts.length === 3 && !parts.some(isNaN)) return { year: parts[0], month: parts[1] - 1 };
+  if (parts.length === 3 && !parts.some(isNaN)) return { year: parts[0] ?? 1970, month: (parts[1] ?? 1) - 1 };
   const now = new Date();
   return { year: now.getFullYear(), month: now.getMonth() };
 }

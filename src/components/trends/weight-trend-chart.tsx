@@ -39,8 +39,8 @@ export function WeightTrendChart({ points, unit, onLogFirst, className = '' }: W
   const geo = useMemo(() => {
     const ys = clean.flatMap((p) => [toUnit(p.scaleKg, unit), toUnit(p.trendKg, unit)]);
     const [y0, y1] = niceRange(ys);
-    const d0 = clean.length ? dayNumber(clean[0].date) : 0;
-    const d1 = clean.length ? dayNumber(clean[clean.length - 1].date) : 0;
+    const d0 = clean[0] ? dayNumber(clean[0].date) : 0;
+    const d1 = clean.length > 0 ? dayNumber(clean[clean.length - 1]?.date ?? '') : 0;
     const innerL = 6;
     const innerR = VB_W - 6;
     const xs = clean.map((p) =>
@@ -75,8 +75,8 @@ export function WeightTrendChart({ points, unit, onLogFirst, className = '' }: W
   }
 
   const latest = clean[clean.length - 1];
-  const summary = `Weight trend, ${clean.length} weigh-in${clean.length === 1 ? '' : 's'}. Latest trend ${formatWeight(latest.trendKg, unit)}, scale ${formatWeight(latest.scaleKg, unit)} on ${latest.date}.`;
-  const trendPts: Array<[number, number]> = clean.map((p, i) => [geo.xs[i], geo.yScale(p.trendKg)]);
+  const summary = `Weight trend, ${clean.length} weigh-in${clean.length === 1 ? '' : 's'}. Latest trend ${formatWeight(latest?.trendKg ?? 0, unit)}, scale ${formatWeight(latest?.scaleKg ?? 0, unit)} on ${latest?.date ?? ''}.`;
+  const trendPts: Array<[number, number]> = clean.map((p, i) => [geo.xs[i] ?? 0, geo.yScale(p.trendKg)]);
   const a = scrub.active !== null ? clean[scrub.active] : null;
   const ticks = [geo.y0, (geo.y0 + geo.y1) / 2, geo.y1];
 
@@ -138,9 +138,9 @@ export function WeightTrendChart({ points, unit, onLogFirst, className = '' }: W
                 strokeLinecap="round"
                 data-series="trend"
               />
-            ) : (
-              <circle cx={geo.xs[0]} cy={trendPts[0][1]} r={3.5} fill="var(--macro-calories)" data-series="trend" />
-            )}
+            ) : trendPts[0] ? (
+              <circle cx={geo.xs[0] ?? 0} cy={trendPts[0][1]} r={3.5} fill="var(--macro-calories)" data-series="trend" />
+            ) : null}
             {a && scrub.active !== null && (
               <g pointerEvents="none">
                 <line
@@ -151,7 +151,9 @@ export function WeightTrendChart({ points, unit, onLogFirst, className = '' }: W
                   stroke="var(--border-focus)"
                   strokeWidth={1}
                 />
-                <circle cx={geo.xs[scrub.active]} cy={trendPts[scrub.active][1]} r={3.5} fill="var(--macro-calories)" />
+                {trendPts[scrub.active] && (
+                  <circle cx={geo.xs[scrub.active] ?? 0} cy={trendPts[scrub.active]![1]} r={3.5} fill="var(--macro-calories)" />
+                )}
               </g>
             )}
           </svg>

@@ -106,8 +106,8 @@ export function TdeeChart({ result, className = '' }: TdeeChartProps) {
   }
 
   const last = series[series.length - 1];
-  const summary = `Observed TDEE trend, ${series.length} point${series.length === 1 ? '' : 's'}. Latest ${formatInt(last.observedTdee)} kcal${mifflin !== null ? `; formula estimate ${formatInt(mifflin)} kcal` : ''}.`;
-  const pts: Array<[number, number]> = series.map((p, i) => [geo.xs[i], geo.yAt(p.observedTdee)]);
+  const summary = `Observed TDEE trend, ${series.length} point${series.length === 1 ? '' : 's'}. Latest ${formatInt(last?.observedTdee ?? 0)} kcal${mifflin !== null ? `; formula estimate ${formatInt(mifflin)} kcal` : ''}.`;
+  const pts: Array<[number, number]> = series.map((p, i) => [geo.xs[i] ?? 0, geo.yAt(p.observedTdee)]);
   const a = scrub.active !== null ? series[scrub.active] : null;
   const ticks = [geo.y0, (geo.y0 + geo.y1) / 2, geo.y1];
 
@@ -170,9 +170,9 @@ export function TdeeChart({ result, className = '' }: TdeeChartProps) {
                 strokeLinecap="round"
                 data-series="observed"
               />
-            ) : (
+            ) : pts[0] ? (
               <circle cx={pts[0][0]} cy={pts[0][1]} r={3.5} fill="var(--macro-calories)" data-series="observed" />
-            )}
+            ) : null}
             {a && scrub.active !== null && (
               <g pointerEvents="none">
                 <line
@@ -183,7 +183,9 @@ export function TdeeChart({ result, className = '' }: TdeeChartProps) {
                   stroke="var(--border-focus)"
                   strokeWidth={1}
                 />
-                <circle cx={pts[scrub.active][0]} cy={pts[scrub.active][1]} r={3.5} fill="var(--macro-calories)" />
+                {pts[scrub.active] && (
+                  <circle cx={pts[scrub.active]![0]} cy={pts[scrub.active]![1]} r={3.5} fill="var(--macro-calories)" />
+                )}
               </g>
             )}
           </svg>

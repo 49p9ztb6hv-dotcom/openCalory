@@ -69,7 +69,8 @@ function canScrollToward(el: HTMLElement, axis: Axis, delta: number): boolean {
 
 function touchPoint(e: TouchEvent): { x: number; y: number } | null {
   if (!e.touches || e.touches.length !== 1) return null;
-  return { x: e.touches[0].clientX, y: e.touches[0].clientY };
+  const touch = e.touches[0];
+  return touch ? { x: touch.clientX, y: touch.clientY } : null;
 }
 
 /** Installs the guard on `doc`. Returns a function that removes it. */
@@ -172,7 +173,7 @@ export function installModalTouchGuard(doc: Document = document): () => void {
       g.scroller.scrollTop = g.startScrollTop - dy;
       const t = now();
       g.samples.push({ t, y: p.y });
-      while (g.samples.length > 2 && t - g.samples[0].t > VELOCITY_WINDOW_MS) g.samples.shift();
+      while (g.samples.length > 2 && g.samples[0] && t - g.samples[0].t > VELOCITY_WINDOW_MS) g.samples.shift();
     }
   };
 
@@ -182,6 +183,7 @@ export function installModalTouchGuard(doc: Document = document): () => void {
     if (!g || g.mode !== "drive" || !g.scroller || e.type !== "touchend") return;
     const first = g.samples[0];
     const last = g.samples[g.samples.length - 1];
+    if (!first || !last) return;
     const dt = last.t - first.t;
     if (dt <= 0 || now() - last.t > VELOCITY_WINDOW_MS) return;
     const v = -(last.y - first.y) / dt;

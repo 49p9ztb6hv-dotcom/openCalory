@@ -689,8 +689,11 @@ function FoodSearchContent({
           return;
         }
         if (e.key === 'Enter' && st.highlightedIndex >= 0 && st.displayedEntries[st.highlightedIndex]) {
-          e.preventDefault();
-          st.handleSelectEntry(st.displayedEntries[st.highlightedIndex]);
+          const selectedEntry = st.displayedEntries[st.highlightedIndex];
+          if (selectedEntry) {
+            e.preventDefault();
+            st.handleSelectEntry(selectedEntry);
+          }
           return;
         }
       }

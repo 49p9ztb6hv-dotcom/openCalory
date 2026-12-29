@@ -221,14 +221,14 @@ function fastBandedDl(a: string, b: string, maxDist: number): number {
     else curr[jStart - 1] = inf;
     let currMin = inf;
     for (let j = jStart; j <= jEnd; j++) {
-      const bj = bCodes[j - 1];
-      let val = prev1[j] + 1;
-      const ins = curr[j - 1] + 1;
+      const bj = bCodes[j - 1] ?? 0;
+      let val = (prev1[j] ?? 0) + 1;
+      const ins = (curr[j - 1] ?? 0) + 1;
       if (ins < val) val = ins;
-      const sub = prev1[j - 1] + (ai === bj ? 0 : 1);
+      const sub = (prev1[j - 1] ?? 0) + (ai === bj ? 0 : 1);
       if (sub < val) val = sub;
-      if (i > 1 && j > 1 && ai === bCodes[j - 2] && aiPrev === bj) {
-        const trans = prev2[j - 2] + 1;
+      if (i > 1 && j > 1 && ai === (bCodes[j - 2] ?? -1) && aiPrev === bj) {
+        const trans = (prev2[j - 2] ?? 0) + 1;
         if (trans < val) val = trans;
       }
       curr[j] = val;
@@ -243,7 +243,7 @@ function fastBandedDl(a: string, b: string, maxDist: number): number {
     prev1 = curr;
     curr = tmp;
   }
-  const res = prev1[lb];
+  const res = prev1[lb] ?? inf;
   return res <= maxDist ? res : inf;
 }
 
@@ -343,13 +343,11 @@ export function filterStaples(
   const compactQ = normQ.replace(/[^a-z0-9]/g, '');
   const qTokens = normQ.split(/[\s/]+/).filter(Boolean);
   const qLen = qTokens.length;
-  const itemCount = items.length;
   const scored: Array<{ item: FoodItem; score: number }> = [];
   const scoredIds = new Set<string>();
 
   // Pass 1: Strict all-token match
-  for (let idx = 0; idx < itemCount; idx++) {
-    const item = items[idx];
+  for (const item of items) {
     const t = getFoodTokens(item);
     let score =
       t.nameLower === trimmed || t.nameNorm === normQ ? 1000
@@ -362,16 +360,17 @@ export function filterStaples(
     const ntLen = ntList.length;
     const btList = t.brandTokens;
     const btLen = btList.length;
-    for (let qi = 0; qi < qLen; qi++) {
-      const qt = qTokens[qi];
+    for (const qt of qTokens) {
       let hit = false;
       for (let i = 0; i < ntLen; i++) {
         const nt = ntList[i];
+        if (!nt) continue;
         if (nt === qt) { score += 150 - (i < 5 ? i * 10 : 50); hit = true; }
         else if (nt.startsWith(qt)) { score += 100 - (i < 5 ? i * 10 : 50); hit = true; }
       }
       for (let i = 0; i < btLen; i++) {
         const bt = btList[i];
+        if (!bt) continue;
         if (bt === qt) { score += 120 - (i < 4 ? i * 10 : 40); hit = true; brandHit = true; }
         else if (bt.startsWith(qt)) { score += 80 - (i < 4 ? i * 10 : 40); hit = true; brandHit = true; }
       }
@@ -393,8 +392,7 @@ export function filterStaples(
     const coreSing: string[] = [];
     const prepMods: string[] = [];
     let wantsCooked = false;
-    for (let qi = 0; qi < qLen; qi++) {
-      const tok = qTokens[qi];
+    for (const tok of qTokens) {
       if (PREP_MODIFIERS.has(tok)) {
         prepMods.push(tok);
       } else {
@@ -406,8 +404,7 @@ export function filterStaples(
     const coreLen = core.length;
     if (coreLen > 0 && coreLen < qLen) {
       const qSet = new Set(qTokens);
-      for (let idx = 0; idx < itemCount; idx++) {
-        const item = items[idx];
+      for (const item of items) {
         const t = getFoodTokens(item);
         const ntList = t.nameTokens;
         const ntLen = ntList.length;
@@ -416,17 +413,19 @@ export function filterStaples(
         let matched = 0;
         let score = 0;
         for (let ci = 0; ci < coreLen; ci++) {
-          const qt = core[ci];
-          const qs = coreSing[ci];
+          const qt = core[ci] ?? '';
+          const qs = coreSing[ci] ?? '';
           let hit = false;
           for (let i = 0; i < ntLen; i++) {
             const nt = ntList[i];
+            if (!nt) continue;
             if (nt === qt || nt === qs) { score += 160 - (i < 5 ? i * 10 : 50) + (i === 0 ? 80 : 0); hit = true; break; }
             if (qs.length >= 3 && nt.startsWith(qs)) { score += 100 - (i < 5 ? i * 10 : 50) + (i === 0 ? 40 : 0); hit = true; break; }
           }
           if (!hit && btLen > 0) {
             for (let i = 0; i < btLen; i++) {
               const bt = btList[i];
+              if (!bt) continue;
               if (bt === qt || bt === qs) { score += 110 - (i < 4 ? i * 10 : 40); hit = true; break; }
             }
           }
@@ -434,10 +433,9 @@ export function filterStaples(
           if (hit) matched++; else break;
         }
         if (matched === coreLen && score > 0) {
-          for (let m = 0; m < prepMods.length; m++) if (ntList.includes(prepMods[m])) score += 55;
+          for (const pm of prepMods) if (ntList.includes(pm)) score += 55;
           if (wantsCooked && ntList.includes('cooked')) score += 45;
-          for (let i = 0; i < ntLen; i++) {
-            const nt = ntList[i];
+          for (const nt of ntList) {
             if (SUBPART_PENALTY.has(nt) && !qSet.has(nt)) score -= 180;
           }
           const lenBonus = 40 - t.nameLower.length * 0.2;
@@ -458,8 +456,7 @@ export function filterStaples(
     const minMatched = qLen >= 2 ? Math.ceil(qLen * 0.6) : qLen;
     const compactMaxD = compactQLen <= 7 ? 2 : 3;
 
-    for (let idx = 0; idx < itemCount; idx++) {
-      const item = items[idx];
+    for (const item of items) {
       if (scoredIds.has(item.id)) continue;
       const t = getFoodTokens(item);
       let compactScore = 0;
@@ -478,8 +475,7 @@ export function filterStaples(
       let tokSum = 0;
       let brandHit = false;
       const hasBrand = t.brandTokens.length > 0;
-      for (let qi = 0; qi < qLen; qi++) {
-        const qt = qTokens[qi];
+      for (const qt of qTokens) {
         const ns = matchQueryTokenFuzzy(qt, t.nameTokens);
         const bs = hasBrand ? matchQueryTokenFuzzy(qt, t.brandTokens) : 0;
         const best = ns >= bs ? ns : bs;
@@ -494,9 +490,7 @@ export function filterStaples(
         (matched === qLen && qLen > 0 ? 200 : 0) +
         (item.region === 'PH' ? 30 : 0) + (brandHit ? 30 : 0) +
         (lenBonus > 0 ? lenBonus : 0);
-      const ntList = t.nameTokens;
-      for (let i = 0; i < ntList.length; i++) {
-        const nt = ntList[i];
+      for (const nt of t.nameTokens) {
         if (SUBPART_PENALTY.has(nt) && !qSet.has(nt)) fuzzyScore -= 40;
       }
       if (fuzzyScore > 0) { scored.push({ item, score: fuzzyScore }); scoredIds.add(item.id); }
@@ -505,10 +499,7 @@ export function filterStaples(
 
   scored.sort((a, b) => b.score - a.score);
   if (limit <= 0 || !Number.isFinite(limit)) return scored.slice(0, limit).map((s) => s.item);
-  const take = scored.length < limit ? scored.length : Math.floor(limit);
-  const out = new Array<FoodItem>(take);
-  for (let i = 0; i < take; i++) out[i] = scored[i].item;
-  return out;
+  return scored.slice(0, Math.floor(limit)).map((s) => s.item);
 }
 
 export async function loadStaples(): Promise<FoodItem[]> {

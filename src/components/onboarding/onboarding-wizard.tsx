@@ -147,12 +147,12 @@ export function OnboardingWizard({ open, onClose, initialGoals = null }: Onboard
   }, [open, draft]);
 
   const activeGoalOption = useMemo(
-    () => ONBOARDING_GOALS.find((g) => g.id === draft.goalType) ?? ONBOARDING_GOALS[1],
+    () => ONBOARDING_GOALS.find((g) => g.id === draft.goalType) ?? ONBOARDING_GOALS[1]!,
     [draft.goalType]
   );
   const previewTargets = useMemo(() => previewTargetsFromDraft(draft), [draft]);
   const activeActivityPreset = useMemo(
-    () => ONBOARDING_ACTIVITY_PRESETS.find((a) => a.value === draft.activityMultiplier) ?? ONBOARDING_ACTIVITY_PRESETS[1],
+    () => ONBOARDING_ACTIVITY_PRESETS.find((a) => a.value === draft.activityMultiplier) ?? ONBOARDING_ACTIVITY_PRESETS[1]!,
     [draft.activityMultiplier]
   );
 
@@ -202,7 +202,7 @@ export function OnboardingWizard({ open, onClose, initialGoals = null }: Onboard
   const handleSelectGoal = (goalId: OnboardingGoalType) => {
     triggerHaptic(8);
     const goalConfig = ONBOARDING_GOALS.find((g) => g.id === goalId) ?? ONBOARDING_GOALS[1];
-    patchFormulaDraft({ goalType: goalId, goalDeltaKcal: goalConfig.defaultDeltaKcal });
+    patchFormulaDraft({ goalType: goalId, goalDeltaKcal: goalConfig?.defaultDeltaKcal ?? 0 });
   };
 
   const handleAgeChange = (raw: string) => {

@@ -43,7 +43,8 @@ export const ROUTE_ORDER = ["/", "/log", "/trends", "/recipes", "/settings"] as 
 export function getRouteIndex(pathname: string): number {
   if (pathname === "/") return 0;
   for (let i = 1; i < ROUTE_ORDER.length; i++) {
-    if (pathname.startsWith(ROUTE_ORDER[i])) return i;
+    const route = ROUTE_ORDER[i];
+    if (route && pathname.startsWith(route)) return i;
   }
   return 0;
 }

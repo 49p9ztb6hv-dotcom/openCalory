@@ -670,7 +670,7 @@ describe('FoodSearchDrawer component', () => {
     expect(await db.foodsCache.get('off:4800016644801')).toBeDefined();
   });
 
-  test('AppShell mounts FoodSearchDrawer when activeSheet is search', () => {
+  test('AppShell mounts FoodSearchDrawer when activeSheet is search', async () => {
     useLoggerStore.setState({ activeSheet: 'search' });
 
     render(
@@ -679,7 +679,7 @@ describe('FoodSearchDrawer component', () => {
       </AppShell>
     );
 
-    expect(screen.getByTestId('food-search-drawer')).toBeInTheDocument();
+    expect(await screen.findByTestId('food-search-drawer')).toBeInTheDocument();
   });
 
   test('Egg McMuffin defaults to 1 pc, toggles to g, scales macros, and logs 2 pcs', async () => {

@@ -635,6 +635,7 @@ export async function callVisionChatCompletionWithMeta(messages: unknown[], opti
       break;
     }
     const candidate = uniqueOrdered[i];
+    if (!candidate) continue;
     try {
       const content = await executeCandidateCompletion(endpoint, candidate, config, messages, options, i === uniqueOrdered.length - 1, requestDeadlineAt);
       setCandidateHealth(endpoint, candidate, true);

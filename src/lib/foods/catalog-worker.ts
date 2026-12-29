@@ -351,8 +351,8 @@ function runFtsMatchQuery(db: Database, matchExpr: string, fetchLimit: number): 
   if (!matchExpr) return [];
   try {
     const rows = db.selectObjects(FTS_WORKER_CANDIDATE_LITE_SQL, [matchExpr, ftsInnerCandidateLimit(fetchLimit), fetchLimit]);
-    const out = new Array<CandidateRow>(rows.length);
-    for (let i = 0; i < rows.length; i++) out[i] = toWorkerLiteCandidate(rows[i]);
+    const out: CandidateRow[] = [];
+    for (const row of rows) out.push(toWorkerLiteCandidate(row));
     return out;
   } catch {
     return [];
@@ -366,7 +366,9 @@ function hydrateWorkerRankedRows(db: Database, ranked: Array<{ rowid: number }>)
   const missingIndices: number[] = [];
   const missingRowids: number[] = [];
   for (let i = 0; i < n; i++) {
-    const rowid = ranked[i].rowid;
+    const entry = ranked[i];
+    if (!entry) continue;
+    const rowid = entry.rowid;
     const cached = workerFoodItemByRowid.get(rowid);
     if (cached) {
       result[i] = cached;
@@ -379,8 +381,8 @@ function hydrateWorkerRankedRows(db: Database, ranked: Array<{ rowid: number }>)
     const placeholders = missingRowids.map(() => '?').join(', ');
     const fullRows = db.selectObjects(`SELECT rowid, * FROM foods WHERE rowid IN (${placeholders})`, missingRowids);
     const byRowid = new Map<number, FoodItem>();
-    for (let i = 0; i < fullRows.length; i++) {
-      const full = rowRecordToCatalogFoodRow(fullRows[i]);
+    for (const row of fullRows) {
+      const full = rowRecordToCatalogFoodRow(row);
       const item = catalogRowToFoodItem(full);
       if (workerFoodItemByRowid.size >= WORKER_FOOD_ITEM_CACHE_MAX) {
         const oldest = workerFoodItemByRowid.keys().next().value;
@@ -390,14 +392,18 @@ function hydrateWorkerRankedRows(db: Database, ranked: Array<{ rowid: number }>)
       byRowid.set(full.rowid, item);
     }
     for (let i = 0; i < missingRowids.length; i++) {
-      const item = byRowid.get(missingRowids[i]);
-      if (item) result[missingIndices[i]] = item;
+      const rowid = missingRowids[i];
+      const idx = missingIndices[i];
+      if (rowid === undefined || idx === undefined) continue;
+      const item = byRowid.get(rowid);
+      if (item) result[idx] = item;
     }
   }
   let w = 0;
   for (let i = 0; i < n; i++) {
-    if (result[i] !== undefined) {
-      if (w !== i) result[w] = result[i];
+    const entry = result[i];
+    if (entry !== undefined) {
+      if (w !== i) result[w] = entry;
       w++;
     }
   }
@@ -431,7 +437,9 @@ function searchDb(db: Database, query: string, options?: { limit?: number; regio
 
     for (let i = 0; i < matchPlan.length; i++) {
       if (i > 0 && candidates.size >= 5) break;
-      for (const item of runFtsMatchQuery(db, matchPlan[i], fetchLimit)) {
+      const expr = matchPlan[i];
+      if (!expr) continue;
+      for (const item of runFtsMatchQuery(db, expr, fetchLimit)) {
         const existing = candidates.get(item.row.id);
         if (!existing || item.bm25 < existing.bm25) candidates.set(item.row.id, item);
       }
@@ -470,14 +478,16 @@ function lookupBarcodeInDb(db: Database, barcode: string): FoodItem | null {
     `SELECT * FROM foods WHERE barcode IN (${placeholders}) ORDER BY CASE WHEN barcode = ? THEN 0 ELSE 1 END, accuracy_tier ASC, search_rank DESC LIMIT 1`,
     params
   );
-  if (rows.length > 0) return catalogRowToFoodItem(rowRecordToCatalogFoodRow(rows[0]));
+  const firstRow = rows[0];
+  if (firstRow) return catalogRowToFoodItem(rowRecordToCatalogFoodRow(firstRow));
 
   try {
     const aliasRows = db.selectObjects(
       `SELECT f.* FROM food_barcode_aliases b JOIN foods f ON f.id = b.canonical_id WHERE b.barcode IN (${placeholders}) ORDER BY CASE WHEN b.barcode = ? THEN 0 ELSE 1 END, f.accuracy_tier ASC, f.search_rank DESC LIMIT 1`,
       params
     );
-    return aliasRows.length > 0 ? catalogRowToFoodItem(rowRecordToCatalogFoodRow(aliasRows[0])) : null;
+    const firstAlias = aliasRows[0];
+    return firstAlias ? catalogRowToFoodItem(rowRecordToCatalogFoodRow(firstAlias)) : null;
   } catch {
     return null;
   }

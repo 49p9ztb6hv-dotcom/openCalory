@@ -204,6 +204,7 @@ export function buildFoodLogsCsv(logs: FoodLogEntry[]): string {
   for (let i = 1; i < n; i++) {
     const a = src[i - 1];
     const b = src[i];
+    if (!a || !b) continue;
     if (
       a.date > b.date ||
       (a.date === b.date &&
@@ -229,6 +230,7 @@ export function buildFoodLogsCsv(logs: FoodLogEntry[]): string {
 
   for (let i = 0; i < n; i++) {
     const entry = ordered[i];
+    if (!entry) continue;
     const snap = entry.nutritionSnapshot;
     const carbs = Number.isFinite(snap?.carbs) ? snap.carbs : 0;
     const fiber = Number.isFinite(snap?.fiber) ? snap.fiber : 0;
@@ -308,6 +310,7 @@ export function buildDailySummaryCsv(
 
   for (let i = 0; i < orderedDates.length; i++) {
     const date = orderedDates[i];
+    if (!date) continue;
     const dayLogs = logsByDate.get(date)!;
     const dayGoals = resolveGoalsForDate(goals, date);
 
@@ -329,9 +332,11 @@ export function buildDailySummaryCsv(
       const m = snap.micros;
       if (m) {
         for (let k = 0; k < SUMMARY_MICRO_ORDER.length; k++) {
-          const val = m[SUMMARY_MICRO_ORDER[k]];
+          const microKey = SUMMARY_MICRO_ORDER[k];
+          if (!microKey) continue;
+          const val = m[microKey];
           if (typeof val === 'number' && Number.isFinite(val) && val > 0) {
-            microTotals[k] += val;
+            microTotals[k] = (microTotals[k] ?? 0) + val;
           }
         }
       }
@@ -349,8 +354,8 @@ export function buildDailySummaryCsv(
     const fibTarget = Math.round(safePosNum(dayGoals.fiberG ?? 30) * 10) / 10;
     const netCarbsG = Math.max(0, round1(carbConsumed - fibConsumed));
 
-    const sodiumMg = Math.round(microTotals[extLen] * 10) / 10;
-    const potassiumMg = Math.round(microTotals[extLen + 1] * 10) / 10;
+    const sodiumMg = Math.round((microTotals[extLen] ?? 0) * 10) / 10;
+    const potassiumMg = Math.round((microTotals[extLen + 1] ?? 0) * 10) / 10;
     const potassiumSodiumRatio = sodiumMg > 0 ? round2(potassiumMg / sodiumMg) : '';
 
     let line =
@@ -360,11 +365,11 @@ export function buildDailySummaryCsv(
       `${fatConsumed},${fatTarget},${fibConsumed},${fibTarget},${netCarbsG}`;
 
     for (let k = 0; k < extLen; k++) {
-      line += `,${Math.round(microTotals[k] * 10) / 10}`;
+      line += `,${Math.round((microTotals[k] ?? 0) * 10) / 10}`;
     }
     line += `,${sodiumMg},${potassiumMg},${potassiumSodiumRatio}`;
     for (let k = extLen + 2; k < SUMMARY_MICRO_ORDER.length; k++) {
-      line += `,${Math.round(microTotals[k] * 10) / 10}`;
+      line += `,${Math.round((microTotals[k] ?? 0) * 10) / 10}`;
     }
     lines[i + 1] = line;
   }
@@ -389,6 +394,7 @@ export function buildWeightLogsCsv(weights: WeightLogEntry[]): string {
 
   for (let i = 0; i < ordered.length; i++) {
     const entry = ordered[i];
+    if (!entry) continue;
     lines[i + 1] =
       `${escapeCsvCell(entry.date)},${escapeCsvCell(entry.recordedAt)},${escapeCsvCell(entry.id)},` +
       `${round2(entry.weightKg)},${round2(entry.weightKg * KG_TO_LB)},` +

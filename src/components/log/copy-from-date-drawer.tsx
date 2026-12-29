@@ -28,7 +28,7 @@ function CopyFromDateContent({ targetDate, onClose }: { targetDate: string; onCl
     [targetDate]
   );
 
-  const [sourceDate, setSourceDate] = useState<string>(() => presets[0].iso);
+  const [sourceDate, setSourceDate] = useState<string>(() => presets[0]?.iso ?? '');
   const [excludedIds, setExcludedIds] = useState<Set<string>>(() => new Set());
   const [isCopying, setIsCopying] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);

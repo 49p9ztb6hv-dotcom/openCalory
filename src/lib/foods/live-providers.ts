@@ -316,6 +316,7 @@ function mapFatSecretFood(raw: FatSecretFoodRaw, barcode?: string): FoodItem | n
     const primary =
       servingsList.find((s) => (s.metric_serving_unit === 'g' || s.metric_serving_unit === 'ml') && parseNum(s.metric_serving_amount) === 100) ??
       servingsList[0];
+    if (!primary) return null;
     const metricAmount = parseNum(primary.metric_serving_amount);
     const metricUnit = (primary.metric_serving_unit ?? '').toLowerCase();
     const isMetric100 = (metricUnit === 'g' || metricUnit === 'ml') && metricAmount > 0;
@@ -358,7 +359,7 @@ function mapFatSecretFood(raw: FatSecretFoodRaw, barcode?: string): FoodItem | n
   const metricAmt = metricMatch ? parseNum(metricMatch[1]) : 0;
   const isMetric = metricAmt > 0;
   const scale = isMetric ? 100 / metricAmt : 1;
-  const unit = metricMatch?.[2].toLowerCase() ?? '';
+  const unit = metricMatch?.[2]?.toLowerCase() ?? '';
   const basis: NutritionBasis = isMetric ? (unit === 'ml' ? 'per100ml' : 'per100g') : 'perServing';
 
   return enrichItem({
@@ -428,7 +429,7 @@ async function searchEdamamLive(query: string, signal?: AbortSignal): Promise<Fo
       brand: typeof food?.brand === 'string' && food.brand.trim() ? food.brand.trim() : undefined,
       category: typeof food?.category === 'string' && food.category.trim() ? food.category.trim() : undefined,
       basis: 'per100g', servingSize: 100, servingUnit: 'g',
-      ...(servingOptions.length > 0 ? { servingOptions, servingWeightGrams: servingOptions[0].grams } : {}),
+      ...(servingOptions[0] ? { servingOptions, servingWeightGrams: servingOptions[0].grams } : {}),
       nutrientsPerBasis: {
         calories: round2(Math.max(0, parseNum(n.ENERC_KCAL))), protein: round2(Math.max(0, parseNum(n.PROCNT))),
         carbs: round2(Math.max(0, parseNum(n.CHOCDF))), fat: round2(Math.max(0, parseNum(n.FAT))),

@@ -148,8 +148,11 @@ export function parseFoodCsv(csvText: string, options?: ParseFoodOptions): Parse
   const parsedRows = parseRfc4180Rows(csvText);
   if (parsedRows.length === 0) return { items, errors: ['CSV input contains no rows'] };
 
+  const headerRow = parsedRows[0];
+  if (!headerRow) return { items, errors: ['CSV input contains no rows'] };
+
   const colIndex = new Map<string, number>();
-  parsedRows[0].fields.forEach((rawHeader, idx) => {
+  headerRow.fields.forEach((rawHeader, idx) => {
     const key = normalizeHeaderKey(rawHeader);
     if (key && !colIndex.has(key)) colIndex.set(key, idx);
   });
@@ -162,13 +165,16 @@ export function parseFoodCsv(csvText: string, options?: ParseFoodOptions): Parse
   const usedIds = new Set<string>();
   const now = Date.now();
   const idx = (k: string) => colIndex.get(k) ?? -1;
-  const [iName, iCal, iPro, iCarb, iFat, iFiber, iBasis, iUnit, iSize, iWeight, iBrand, iRegion, iCat, iBar, iAlias, iId] =
-    ['name', 'calories', 'protein', 'carbs', 'fat', 'fiber', 'basis', 'servingunit', 'servingsize', 'servingweightgrams', 'brand', 'region', 'category', 'barcode', 'aliases', 'id'].map(idx);
+  const iName = idx('name'), iCal = idx('calories'), iPro = idx('protein'), iCarb = idx('carbs'), iFat = idx('fat');
+  const iFiber = idx('fiber'), iBasis = idx('basis'), iUnit = idx('servingunit'), iSize = idx('servingsize'), iWeight = idx('servingweightgrams');
+  const iBrand = idx('brand'), iRegion = idx('region'), iCat = idx('category'), iBar = idx('barcode'), iAlias = idx('aliases'), iId = idx('id');
   const activeMicroCols = MICRO_COLUMN_ENTRIES.map(([k, mk]) => ({ idx: idx(k), mk })).filter((e) => e.idx !== -1);
-  const cell = (fields: string[], col: number): string => (col >= 0 && col < fields.length ? fields[col].trim() : '');
+  const cell = (fields: string[], col: number): string => (col >= 0 && col < fields.length ? (fields[col] ?? '').trim() : '');
 
   for (let r = 1; r < parsedRows.length; r++) {
-    const { rowNumber, fields } = parsedRows[r];
+    const row = parsedRows[r];
+    if (!row) continue;
+    const { rowNumber, fields } = row;
     const name = cell(fields, iName);
     if (!name) { errors.push(`Row ${rowNumber}: missing required "name"`); continue; }
 
@@ -207,9 +213,9 @@ export function parseFoodCsv(csvText: string, options?: ParseFoodOptions): Parse
     const aliases = aliasesRaw ? aliasesRaw.split(/[;|]/).map((a) => a.trim()).filter(Boolean) : undefined;
 
     const micronutrientsPerBasis: Micronutrients = {};
-    for (let m = 0; m < activeMicroCols.length; m++) {
-      const v = parseNonNegativeNumber(cell(fields, activeMicroCols[m].idx));
-      if (v !== null) micronutrientsPerBasis[activeMicroCols[m].mk] = v;
+    for (const mc of activeMicroCols) {
+      const v = parseNonNegativeNumber(cell(fields, mc.idx));
+      if (v !== null) micronutrientsPerBasis[mc.mk] = v;
     }
 
     const id = dedupeId(cell(fields, iId), 'csv', name, brand, usedIds);
@@ -346,12 +352,13 @@ export function parseFoodJson(jsonText: string, options?: ParseFoodOptions): Par
 
     if (areServingOptionsSchemaValid(servingOptions)) {
       if (existingOptions) {
-        const normalizedOpts = new Array<FoodServingOption>(servingOptions.length);
-        for (let s = 0; s < servingOptions.length; s++) {
-          const o = servingOptions[s];
-          normalizedOpts[s] = o.defaultAmount !== undefined
-            ? { id: o.id, label: o.label, unit: o.unit, grams: o.grams, defaultAmount: o.defaultAmount }
-            : { id: o.id, label: o.label, unit: o.unit, grams: o.grams };
+        const normalizedOpts: FoodServingOption[] = [];
+        for (const o of servingOptions) {
+          normalizedOpts.push(
+            o.defaultAmount !== undefined
+              ? { id: o.id, label: o.label, unit: o.unit, grams: o.grams, defaultAmount: o.defaultAmount }
+              : { id: o.id, label: o.label, unit: o.unit, grams: o.grams }
+          );
         }
         candidate.servingOptions = normalizedOpts;
       }

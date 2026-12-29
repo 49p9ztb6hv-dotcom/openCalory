@@ -54,6 +54,7 @@ export function useFocusTrap(
 
       const first = focusables[0];
       const last = focusables[focusables.length - 1];
+      if (!first || !last) return;
       const activeEl = document.activeElement as HTMLElement | null;
 
       if (e.shiftKey) {

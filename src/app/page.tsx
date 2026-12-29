@@ -57,7 +57,7 @@ const SAKAMOTO_T = [0, 3, 2, 5, 0, 3, 5, 1, 4, 6, 2, 4] as const;
 
 function dayOfWeekYmd(y: number, m: number, d: number): number {
   const sy = m < 3 ? y - 1 : y;
-  return (((sy + (sy >> 2) - Math.floor(sy / 100) + Math.floor(sy / 400) + SAKAMOTO_T[m - 1] + d) % 7) + 7) % 7;
+  return (((sy + (sy >> 2) - Math.floor(sy / 100) + Math.floor(sy / 400) + (SAKAMOTO_T[m - 1] ?? 0) + d) % 7) + 7) % 7;
 }
 
 function formatUpperHeaderDate(iso: string): { shortLabel: string; fullLabel: string; isToday: boolean } {
@@ -79,15 +79,15 @@ function computeRollingWeeklySummary(logs: FoodLogEntry[], goals: UserGoals) {
   const n = logs.length;
   if (n === 0) return aggregateDailySummary(logs, goals);
   const dates = new Set<string>();
-  for (let i = 0; i < n; i++) dates.add(logs[i].date);
+  for (const log of logs) dates.add(log.date);
   const loggedDays = dates.size;
   if (loggedDays <= 1) return aggregateDailySummary(logs, goals);
 
   const factor = 1 / loggedDays;
   let calories = 0, protein = 0, carbs = 0, fat = 0, fiber = 0;
   const micros: Record<string, number> = {};
-  for (let i = 0; i < n; i++) {
-    const snap = logs[i].nutritionSnapshot;
+  for (const log of logs) {
+    const snap = log.nutritionSnapshot;
     if (!snap) continue;
     if (typeof snap.calories === 'number' && Number.isFinite(snap.calories) && snap.calories > 0) calories += snap.calories;
     if (typeof snap.protein === 'number' && Number.isFinite(snap.protein) && snap.protein > 0) protein += snap.protein;
@@ -103,10 +103,10 @@ function computeRollingWeeklySummary(logs: FoodLogEntry[], goals: UserGoals) {
       }
     }
   }
-  for (const k in micros) micros[k] *= factor;
+  for (const k in micros) micros[k] = (micros[k] ?? 0) * factor;
   const synthetic: FoodLogEntry = {
     id: 'weekly-avg',
-    date: logs[0].date,
+    date: logs[0]?.date ?? '',
     foodId: 'weekly-avg',
     name: 'Weekly Average',
     source: 'quick_add',
@@ -245,7 +245,7 @@ export default function HomePage() {
       }
       days.push({
         date: iso,
-        dayLetter: NARROW_WEEKDAYS[dayOfWeekYmd(y, m, d)],
+        dayLetter: NARROW_WEEKDAYS[dayOfWeekYmd(y, m, d)] ?? '',
         calories: Math.round(cal),
         protein: Math.round(pro),
         fat: Math.round(fat),

@@ -47,7 +47,7 @@ export function getTodayDateInTimezone(
 function extractBearerToken(authHeader: string | null): string | null {
   if (!authHeader) return null;
   const match = /^Bearer\s+(.+)$/i.exec(authHeader.trim());
-  return match ? match[1].trim() : null;
+  return match?.[1] ? match[1].trim() : null;
 }
 
 function verifyShortcutApiKey(candidate: string, secret: string): boolean {

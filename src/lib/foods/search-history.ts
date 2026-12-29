@@ -124,7 +124,7 @@ function parseIsoDateMs(isoDate: string | undefined): number | null {
       const m = m0 * 10 + m1;
       const d = d0 * 10 + d1;
       if (y >= 100 && m >= 1 && m <= 12 && d >= 1) {
-        const maxD = m === 2 && ((y % 4 === 0 && y % 100 !== 0) || y % 400 === 0) ? 29 : SH_MONTH_DAYS[m];
+        const maxD = m === 2 && ((y % 4 === 0 && y % 100 !== 0) || y % 400 === 0) ? 29 : (SH_MONTH_DAYS[m] ?? 0);
         if (d <= maxD) {
           // Howard Hinnant civil-to-days formula (exact UTC midnight epoch days)
           const yr = m <= 2 ? y - 1 : y;
@@ -138,7 +138,7 @@ function parseIsoDateMs(isoDate: string | undefined): number | null {
     }
   }
   const parts = isoDate.split('-').map(Number);
-  return parts.length === 3 && !parts.some(isNaN) ? Date.UTC(parts[0], parts[1] - 1, parts[2]) : null;
+  return parts.length === 3 && !parts.some(isNaN) ? Date.UTC(parts[0] ?? 1970, (parts[1] ?? 1) - 1, parts[2] ?? 1) : null;
 }
 
 export function computeFrequentEntries(

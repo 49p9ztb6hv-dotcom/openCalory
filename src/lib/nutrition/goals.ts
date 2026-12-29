@@ -89,26 +89,26 @@ export function getWeekdayKey(isoDate: string): WeekdayKey {
         const d = d0 * 10 + d1;
         if (m >= 1 && m <= 12) {
           const isLeap = (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0;
-          if (d >= 1 && d <= (m === 2 && isLeap ? 29 : DAYS_IN_MONTH[m])) {
+          if (d >= 1 && d <= (m === 2 && isLeap ? 29 : (DAYS_IN_MONTH[m] ?? 0))) {
             const sy = m < 3 ? y - 1 : y;
-            const dow = (sy + (sy >> 2) - Math.floor(sy / 100) + Math.floor(sy / 400) + SAKAMOTO_T[m - 1] + d) % 7;
-            return WEEKDAY_FROM_GET_DAY[(dow + 7) % 7];
+            const dow = (sy + (sy >> 2) - Math.floor(sy / 100) + Math.floor(sy / 400) + (SAKAMOTO_T[m - 1] ?? 0) + d) % 7;
+            return WEEKDAY_FROM_GET_DAY[(dow + 7) % 7] ?? 'mon';
           }
         }
       } else {
         const y = Number(s.slice(0, 4)), m = Number(s.slice(5, 7)), d = Number(s.slice(8, 10));
         if (Number.isInteger(y) && Number.isInteger(m) && Number.isInteger(d) && m >= 1 && m <= 12) {
           const isLeap = (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0;
-          if (d >= 1 && d <= (m === 2 && isLeap ? 29 : DAYS_IN_MONTH[m])) {
+          if (d >= 1 && d <= (m === 2 && isLeap ? 29 : (DAYS_IN_MONTH[m] ?? 0))) {
             const sy = m < 3 ? y - 1 : y;
-            const dow = (sy + Math.floor(sy / 4) - Math.floor(sy / 100) + Math.floor(sy / 400) + SAKAMOTO_T[m - 1] + d) % 7;
-            return WEEKDAY_FROM_GET_DAY[(dow + 7) % 7];
+            const dow = (sy + Math.floor(sy / 4) - Math.floor(sy / 100) + Math.floor(sy / 400) + (SAKAMOTO_T[m - 1] ?? 0) + d) % 7;
+            return WEEKDAY_FROM_GET_DAY[(dow + 7) % 7] ?? 'mon';
           }
         }
       }
     }
   }
-  return WEEKDAY_FROM_GET_DAY[new Date().getDay()];
+  return WEEKDAY_FROM_GET_DAY[new Date().getDay()] ?? 'mon';
 }
 
 export function resolveTrainingDayTargets(goals: UserGoals): DailyMacroTargets {

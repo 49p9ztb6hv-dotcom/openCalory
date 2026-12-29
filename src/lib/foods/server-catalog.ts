@@ -377,8 +377,8 @@ export async function searchServerCatalog(
       if (state.ftsLiteStmt) {
         try {
           const rows = state.ftsLiteStmt.all(expr, innerLimit, fetchLimit);
-          for (let j = 0; j < rows.length; j++) {
-            const item = toLiteCandidateRow(rows[j]);
+          for (const row of rows) {
+            const item = toLiteCandidateRow(row);
             const existing = candidates.get(item.row.id);
             if (!existing || item.bm25 < existing.bm25) {
               candidates.set(item.row.id, item);
@@ -389,8 +389,7 @@ export async function searchServerCatalog(
         }
       } else {
         const rows = await runFtsMatchQuery(client, expr, fetchLimit);
-        for (let j = 0; j < rows.length; j++) {
-          const item = rows[j];
+        for (const item of rows) {
           const existing = candidates.get(item.row.id);
           if (!existing || item.bm25 < existing.bm25) {
             candidates.set(item.row.id, item);
@@ -418,8 +417,8 @@ export async function searchServerCatalog(
   if (state.rowByRowidStmt) {
     result = new Array<FoodItem>(ranked.length);
     let writeIdx = 0;
-    for (let i = 0; i < ranked.length; i++) {
-      const rowid = ranked[i].rowid;
+    for (const rankedRow of ranked) {
+      const rowid = rankedRow.rowid;
       let item = state.foodItemByRowid.get(rowid);
       if (!item) {
         const fullRow = state.rowByRowidStmt.get(rowid);
@@ -457,6 +456,7 @@ export async function lookupServerCatalogBarcode(barcode: string): Promise<FoodI
   );
   if (candidates.length === 0) return null;
 
+  const primaryCandidate = normalized ?? candidates[0] ?? '';
   const placeholders = candidates.map(() => '?').join(', ');
   const res = await client.execute({
     sql: `SELECT *
@@ -466,11 +466,12 @@ export async function lookupServerCatalogBarcode(barcode: string): Promise<FoodI
                    accuracy_tier ASC,
                    search_rank DESC
           LIMIT 1`,
-    args: [...candidates, normalized ?? candidates[0]],
+    args: [...candidates, primaryCandidate],
   });
 
-  if (res.rows.length > 0) {
-    return catalogRowToFoodItem(toCatalogFoodRow(res.rows[0]));
+  const firstRow = res.rows[0];
+  if (firstRow) {
+    return catalogRowToFoodItem(toCatalogFoodRow(firstRow));
   }
 
   try {
@@ -483,10 +484,11 @@ export async function lookupServerCatalogBarcode(barcode: string): Promise<FoodI
                      f.accuracy_tier ASC,
                      f.search_rank DESC
             LIMIT 1`,
-      args: [...candidates, normalized ?? candidates[0]],
+      args: [...candidates, primaryCandidate],
     });
-    if (aliasRes.rows.length === 0) return null;
-    return catalogRowToFoodItem(toCatalogFoodRow(aliasRes.rows[0]));
+    const firstAliasRow = aliasRes.rows[0];
+    if (!firstAliasRow) return null;
+    return catalogRowToFoodItem(toCatalogFoodRow(firstAliasRow));
   } catch {
     return null;
   }

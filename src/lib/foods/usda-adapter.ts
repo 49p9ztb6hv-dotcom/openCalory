@@ -93,7 +93,7 @@ function extractUsdaServingOptions(raw: UsdaFoodPayload): { servingWeightGrams?:
 
   if (countable.length === 0) return {};
   return {
-    servingWeightGrams: countable[0].grams,
+    servingWeightGrams: countable[0]?.grams ?? 100,
     servingOptions: [...countable, { id: baseUnit, label: baseUnit, unit: baseUnit, grams: 1, defaultAmount: 100 }],
   };
 }

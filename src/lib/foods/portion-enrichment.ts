@@ -129,8 +129,7 @@ const isMetricOrImperialUnit = (unit: string): boolean => {
 const FALLBACK_WORD_TO_RULES = new Map<string, number[]>();
 {
   const add = (words: readonly string[], ruleIdx: number) => {
-    for (let i = 0; i < words.length; i++) {
-      const w = words[i];
+    for (const w of words) {
       const existing = FALLBACK_WORD_TO_RULES.get(w);
       if (existing) {
         if (!existing.includes(ruleIdx)) existing.push(ruleIdx);
@@ -234,8 +233,7 @@ export function enrichServingOptions(input: {
           }
           const rules = FALLBACK_WORD_TO_RULES.get(lower.slice(start, i));
           if (rules) {
-            for (let r = 0; r < rules.length; r++) {
-              const idx = rules[r];
+            for (const idx of rules) {
               if (idx < 32) maskLo |= 1 << idx;
               else maskHi |= 1 << (idx - 32);
             }
@@ -253,9 +251,8 @@ export function enrichServingOptions(input: {
           const idx = 31 - Math.clz32(lsb);
           m ^= lsb;
           const rule = FALLBACK_PORTION_RULES[idx];
-          if (rule[0].test(searchable) && (!rule[2] || !rule[2].test(searchable))) {
-            const opts = rule[1](baseUnit);
-            for (let k = 0; k < opts.length; k++) result.push(opts[k]);
+          if (rule && rule[0].test(searchable) && (!rule[2] || !rule[2].test(searchable))) {
+            result.push(...rule[1](baseUnit));
             matched = true;
             break;
           }
@@ -267,9 +264,8 @@ export function enrichServingOptions(input: {
             const idx = 32 + (31 - Math.clz32(lsb));
             mh ^= lsb;
             const rule = FALLBACK_PORTION_RULES[idx];
-            if (rule[0].test(searchable) && (!rule[2] || !rule[2].test(searchable))) {
-              const opts = rule[1](baseUnit);
-              for (let k = 0; k < opts.length; k++) result.push(opts[k]);
+            if (rule && rule[0].test(searchable) && (!rule[2] || !rule[2].test(searchable))) {
+              result.push(...rule[1](baseUnit));
               break;
             }
           }

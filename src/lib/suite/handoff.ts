@@ -173,7 +173,7 @@ function parseJsonWeightEntries(rawText: string): WeightLogEntry[] {
 
 function parseCsvWeightEntries(rawText: string): WeightLogEntry[] {
   const rows = parseCsvLines(rawText);
-  if (rows.length < 2) throw new Error('Weight CSV is empty.');
+  if (rows.length < 2 || !rows[0]) throw new Error('Weight CSV is empty.');
   const headers = rows[0].map((h) => h.trim().toLowerCase());
   const dateCol = headers.indexOf('date');
   const recordedCol = headers.findIndex((h) => h === 'recordedat' || h === 'recorded_at');
@@ -191,6 +191,7 @@ function parseCsvWeightEntries(rawText: string): WeightLogEntry[] {
   const out: WeightLogEntry[] = [];
   for (let i = 1; i < rows.length; i++) {
     const r = rows[i];
+    if (!r) continue;
     const date = (r[dateCol] ?? '').trim().slice(0, 10);
     if (!isValidIsoCalendarDate(date)) continue;
     const rawKg = kgCol >= 0 ? Number((r[kgCol] ?? '').trim()) : NaN;

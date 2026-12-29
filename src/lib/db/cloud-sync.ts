@@ -296,7 +296,7 @@ async function runSyncWithCentralDb(dbInstance: OpenCaloryDB, options?: { forceP
   let data: SyncApiResponse;
   if (needsPush) {
     const entries = await Promise.all(ALL_DEXIE_TABLES.map((t) => dbInstance[t].toArray()));
-    const tables = Object.fromEntries(ALL_DEXIE_TABLES.map((t, i) => [t, entries[i]]));
+    const tables: Record<string, unknown[]> = Object.fromEntries(ALL_DEXIE_TABLES.map((t, i) => [t, entries[i] ?? []]));
     const chunks = partitionTablesIntoChunks(tables);
 
     if (chunks.length === 1) {
@@ -327,7 +327,7 @@ async function runSyncWithCentralDb(dbInstance: OpenCaloryDB, options?: { forceP
           const c = await Promise.all(ALL_DEXIE_TABLES.map((t) => dbInstance[t].count()));
           return {
             ok: true, configured: false, mode: 'vercel-ephemeral', label: 'Local Browser Only (Set SYNC_ACCESS_KEY to enable sync)',
-            counts: { foodLogs: c[0], foodsCache: c[1], customRecipes: c[2], userGoals: c[3], weightLogs: c[4], pinnedFoods: c[5], tombstones: c[6] },
+            counts: { foodLogs: c[0] ?? 0, foodsCache: c[1] ?? 0, customRecipes: c[2] ?? 0, userGoals: c[3] ?? 0, weightLogs: c[4] ?? 0, pinnedFoods: c[5] ?? 0, tombstones: c[6] ?? 0 },
             syncedAt: Date.now(),
           };
         }
@@ -376,7 +376,7 @@ async function runSyncWithCentralDb(dbInstance: OpenCaloryDB, options?: { forceP
             const c = await Promise.all(ALL_DEXIE_TABLES.map((t) => dbInstance[t].count()));
             return {
               ok: true, configured: false, mode: 'vercel-ephemeral', label: 'Local Browser Only (Set SYNC_ACCESS_KEY to enable sync)',
-              counts: { foodLogs: c[0], foodsCache: c[1], customRecipes: c[2], userGoals: c[3], weightLogs: c[4], pinnedFoods: c[5], tombstones: c[6] },
+              counts: { foodLogs: c[0] ?? 0, foodsCache: c[1] ?? 0, customRecipes: c[2] ?? 0, userGoals: c[3] ?? 0, weightLogs: c[4] ?? 0, pinnedFoods: c[5] ?? 0, tombstones: c[6] ?? 0 },
               syncedAt: Date.now(),
             };
           }
@@ -425,7 +425,7 @@ async function runSyncWithCentralDb(dbInstance: OpenCaloryDB, options?: { forceP
         const c = await Promise.all(ALL_DEXIE_TABLES.map((t) => dbInstance[t].count()));
         return {
           ok: true, configured: false, mode: 'vercel-ephemeral', label: 'Local Browser Only (Set SYNC_ACCESS_KEY to enable sync)',
-          counts: { foodLogs: c[0], foodsCache: c[1], customRecipes: c[2], userGoals: c[3], weightLogs: c[4], pinnedFoods: c[5], tombstones: c[6] },
+          counts: { foodLogs: c[0] ?? 0, foodsCache: c[1] ?? 0, customRecipes: c[2] ?? 0, userGoals: c[3] ?? 0, weightLogs: c[4] ?? 0, pinnedFoods: c[5] ?? 0, tombstones: c[6] ?? 0 },
           syncedAt: Date.now(),
         };
       }
@@ -442,7 +442,7 @@ async function runSyncWithCentralDb(dbInstance: OpenCaloryDB, options?: { forceP
     const c = await Promise.all(ALL_DEXIE_TABLES.map((t) => dbInstance[t].count()));
     return {
       ok: true, configured: false, mode: data.mode ?? 'vercel-ephemeral', label: data.label ?? 'Ephemeral (/tmp)',
-      counts: { foodLogs: c[0], foodsCache: c[1], customRecipes: c[2], userGoals: c[3], weightLogs: c[4], pinnedFoods: c[5], tombstones: c[6] },
+      counts: { foodLogs: c[0] ?? 0, foodsCache: c[1] ?? 0, customRecipes: c[2] ?? 0, userGoals: c[3] ?? 0, weightLogs: c[4] ?? 0, pinnedFoods: c[5] ?? 0, tombstones: c[6] ?? 0 },
       syncedAt: Date.now(),
     };
   }
@@ -486,8 +486,9 @@ async function runSyncWithCentralDb(dbInstance: OpenCaloryDB, options?: { forceP
           const toDelete: string[] = [];
           for (let i = 0; i < tombs.length; i++) {
             const local = localRows[i];
-            if (local && getRowTimestamp(local) < tombs[i].deletedAt) {
-              toDelete.push(tombs[i].recordId);
+            const tomb = tombs[i];
+            if (local && tomb && getRowTimestamp(local) < tomb.deletedAt) {
+              toDelete.push(tomb.recordId);
             }
           }
           if (toDelete.length > 0) {
@@ -536,7 +537,7 @@ async function runSyncWithCentralDb(dbInstance: OpenCaloryDB, options?: { forceP
         for (let i = 0; i < incoming.trainingDays!.length; i++) {
           const inc = incoming.trainingDays![i];
           const loc = existingDays[i];
-          if (!loc || inc.updatedAt >= loc.updatedAt) {
+          if (inc && (!loc || inc.updatedAt >= loc.updatedAt)) {
             toPutDays.push(inc);
           }
         }

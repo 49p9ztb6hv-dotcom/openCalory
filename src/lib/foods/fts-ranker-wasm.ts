@@ -178,11 +178,11 @@ export function rankCandidatesWasm(
   // Compute guaranteed upper bound on UTF-8 encoded payload size in one linear pass.
   let maxBytes = 16 + (hasRegion ? 4 + regionStr.length * 3 : 0);
   const qtCount = queryTokens.length;
-  for (let i = 0; i < qtCount; i++) {
-    maxBytes += 4 + queryTokens[i].length * 3;
+  for (const qt of queryTokens) {
+    maxBytes += 4 + qt.length * 3;
   }
-  for (let i = 0; i < candCount; i++) {
-    const row = candidates[i].row;
+  for (const cand of candidates) {
+    const row = cand.row;
     maxBytes +=
       40 +
       (row.name.length + row.brand.length + row.aliases.length + row.region.length) * 3;
@@ -210,14 +210,15 @@ export function rankCandidatesWasm(
 
   dv.setUint32(pos, qtCount >>> 0, true);
   pos += 4;
-  for (let i = 0; i < qtCount; i++) {
-    pos = writeString(u8, dv, pos, queryTokens[i]);
+  for (const qt of queryTokens) {
+    pos = writeString(u8, dv, pos, qt);
   }
 
   dv.setUint32(pos, candCount >>> 0, true);
   pos += 4;
   for (let i = 0; i < candCount; i++) {
     const cand = candidates[i];
+    if (!cand) continue;
     const row = cand.row;
     dv.setFloat64(pos, cand.bm25, true);
     pos += 8;
@@ -250,9 +251,11 @@ export function rankCandidatesWasm(
   }
   const u32 = cachedU32!;
   const outBase = outPtr >>> 2;
-  const ranked = new Array<CatalogFoodRow>(outCount);
+  const ranked: CatalogFoodRow[] = [];
   for (let i = 0; i < outCount; i++) {
-    ranked[i] = candidates[u32[outBase + i]].row;
+    const candIdx = u32[outBase + i];
+    const cand = candIdx !== undefined ? candidates[candIdx] : undefined;
+    if (cand) ranked.push(cand.row);
   }
   return ranked;
 }

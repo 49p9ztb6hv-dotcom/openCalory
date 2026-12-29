@@ -65,8 +65,11 @@ export interface OnboardingDraft {
 const posOr = (v: unknown, fallback: number): number =>
   typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : fallback;
 
-const snapClosest = (target: number, values: readonly number[]): number =>
-  values.reduce((best, cur) => (Math.abs(target - cur) < Math.abs(target - best) ? cur : best), values[0]);
+const snapClosest = (target: number, values: readonly number[]): number => {
+  const first = values[0];
+  if (first === undefined) return target;
+  return values.reduce((best, cur) => (Math.abs(target - cur) < Math.abs(target - best) ? cur : best), first);
+};
 
 function sanitizeStringList(list: string[] | undefined): string[] {
   if (!Array.isArray(list)) return [];
@@ -100,7 +103,7 @@ export function buildDraftFromExistingGoals(goals?: UserGoals | null): Onboardin
     ...base,
     unitSystem: resolveUnitSystem(goals),
     goalType,
-    goalDeltaKcal: snapClosest(delta, goalOpt.paces.map((x) => x.deltaKcal)),
+    goalDeltaKcal: snapClosest(delta, goalOpt?.paces.map((x) => x.deltaKcal) ?? [0]),
     sex: p?.sex === 'male' || p?.sex === 'female' ? p.sex : base.sex,
     age: posOr(p?.age, base.age),
     weightKg: posOr(p?.weightKg, base.weightKg),

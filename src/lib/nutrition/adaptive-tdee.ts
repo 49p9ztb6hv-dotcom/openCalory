@@ -73,7 +73,7 @@ function parseIsoDay(date: string): number | null {
     const m = m0 * 10 + m1;
     const d = d0 * 10 + d1;
     if (m < 1 || m > 12 || d < 1 || d > 31) return null;
-    const maxD = m === 2 && ((y % 4 === 0 && y % 100 !== 0) || y % 400 === 0) ? 29 : TDEE_MONTH_DAYS[m];
+    const maxD = m === 2 && ((y % 4 === 0 && y % 100 !== 0) || y % 400 === 0) ? 29 : (TDEE_MONTH_DAYS[m] ?? 0);
     if (y >= 100 && d <= maxD) {
       const yr = m <= 2 ? y - 1 : y;
       const era = Math.floor(yr / 400);
@@ -177,7 +177,8 @@ function lowerBound(arr: number[], target: number, strict = false): number {
   let hi = arr.length;
   while (lo < hi) {
     const mid = (lo + hi) >>> 1;
-    if (strict ? arr[mid] <= target : arr[mid] < target) lo = mid + 1;
+    const midVal = arr[mid] ?? 0;
+    if (strict ? midVal <= target : midVal < target) lo = mid + 1;
     else hi = mid;
   }
   return lo;
@@ -222,9 +223,11 @@ export function computeAdaptiveTdee(input: {
   const startDay0 = endDay - (WINDOW_DAYS - 1);
   let foodDays0 = 0;
   let kcalSum0 = 0;
-  for (let i = lowerBound(foodDayNums, startDay0); i < qualifyingFood.length && qualifyingFood[i].day <= endDay; i++) {
+  for (let i = lowerBound(foodDayNums, startDay0); i < qualifyingFood.length; i++) {
+    const qf = qualifyingFood[i];
+    if (!qf || qf.day > endDay) break;
     foodDays0++;
-    kcalSum0 += qualifyingFood[i].kcal;
+    kcalSum0 += qf.kcal;
   }
   const wStart = lowerBound(seriesDays, startDay0);
   const wEnd = lowerBound(seriesDays, endDay, true);
@@ -234,9 +237,9 @@ export function computeAdaptiveTdee(input: {
     kcalSum0,
     wCount,
     wCount > 0 ? series[wStart] : undefined,
-    wCount > 0 ? seriesDays[wStart] : 0,
+    wCount > 0 ? (seriesDays[wStart] ?? 0) : 0,
     wCount > 0 ? series[wEnd - 1] : undefined,
-    wCount > 0 ? seriesDays[wEnd - 1] : 0,
+    wCount > 0 ? (seriesDays[wEnd - 1] ?? 0) : 0,
   );
 
   // Monotonic O(W + F) two-pointer sliding window across ascending weight series
@@ -248,14 +251,26 @@ export function computeAdaptiveTdee(input: {
 
   for (let i = 0; i < series.length; i++) {
     const curDay = seriesDays[i];
+    const curPoint = series[i];
+    if (curDay === undefined || !curPoint) continue;
     const startDay = curDay - (WINDOW_DAYS - 1);
-    while (fRight < qualifyingFood.length && qualifyingFood[fRight].day <= curDay) kcalSum += qualifyingFood[fRight++].kcal;
-    while (fLeft < fRight && qualifyingFood[fLeft].day < startDay) kcalSum -= qualifyingFood[fLeft++].kcal;
-    while (wLeft < i && seriesDays[wLeft] < startDay) wLeft++;
+    while (fRight < qualifyingFood.length) {
+      const rightFood = qualifyingFood[fRight];
+      if (!rightFood || rightFood.day > curDay) break;
+      kcalSum += rightFood.kcal;
+      fRight++;
+    }
+    while (fLeft < fRight) {
+      const leftFood = qualifyingFood[fLeft];
+      if (!leftFood || leftFood.day >= startDay) break;
+      kcalSum -= leftFood.kcal;
+      fLeft++;
+    }
+    while (wLeft < i && (seriesDays[wLeft] ?? curDay) < startDay) wLeft++;
 
-    const c = finalizeWindow(fRight - fLeft, kcalSum, i - wLeft + 1, series[wLeft], seriesDays[wLeft], series[i], curDay);
+    const c = finalizeWindow(fRight - fLeft, kcalSum, i - wLeft + 1, series[wLeft], seriesDays[wLeft] ?? curDay, curPoint, curDay);
     if (c.ready && c.observedTdee !== null && c.avgCalories !== null) {
-      tdeeSeries.push({ date: series[i].date, observedTdee: c.observedTdee, avgCalories: c.avgCalories });
+      tdeeSeries.push({ date: curPoint.date, observedTdee: c.observedTdee, avgCalories: c.avgCalories });
     }
   }
 

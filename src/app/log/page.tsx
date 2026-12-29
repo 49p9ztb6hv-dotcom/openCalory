@@ -32,7 +32,7 @@ function formatDisplayDate(iso: string): { label: string; isToday: boolean } {
     return { label: iso, isToday };
   }
 
-  const [y, m, day] = parts;
+  const [y = 1970, m = 1, day = 1] = parts;
   const dateObj = new Date(y, m - 1, day);
   const dayName = dateObj.toLocaleDateString('en-US', { weekday: 'short' });
   const monthName = dateObj.toLocaleDateString('en-US', { month: 'short' });

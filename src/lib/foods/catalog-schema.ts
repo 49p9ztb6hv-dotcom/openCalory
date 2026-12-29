@@ -159,8 +159,8 @@ function parseJsonSafe<T>(raw: string, fallback: T): T {
 function serializeAliases(aliases?: string[]): string {
   if (!aliases || aliases.length === 0) return '';
   let out = '';
-  for (let i = 0; i < aliases.length; i++) {
-    const trimmed = aliases[i].trim();
+  for (const alias of aliases) {
+    const trimmed = alias.trim();
     if (trimmed.length > 0) out = out.length > 0 ? `${out}${ALIAS_DELIMITER}${trimmed}` : trimmed;
   }
   return out;
