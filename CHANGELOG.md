@@ -5,21 +5,26 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [v0.6.0] - 2026-12-30
 
 ### Security
 - **Fail-Closed Single-Owner Sync & AI Auth:** `/api/db/sync`, `/api/ai/*`, `/api/suite/status`, and `/api/weight/status` now fail closed (`403 SYNC_KEY_REQUIRED`) when `SYNC_ACCESS_KEY` is unset (preserving local browser-only logging; opt-in `ALLOW_UNAUTHENTICATED_SELFHOST=true` for private LAN hosts only).
 - **CSRF, Content-Type & Security Headers:** Enforced same-origin CSRF + `application/json` (`415`) guards on all 6 state-changing API routes, global CSP/HSTS/`Permissions-Policy`/`X-Frame-Options`/`X-Content-Type-Options` headers, and preview `X-Robots-Tag: noindex`.
-- **Rate Limiting & AI Hardening:** Added zero-dep sliding-window rate limiter (upgrading automatically to Upstash Redis REST when configured), strict JPEG/PNG/WebP MIME & `3.5 MB` data-URL validation, prompt-injection sanitization, system/user prompt separation, deterministic post-generation allergen guard, strict Zod upper bounds, 3-failure AI circuit breaker, `HTMLImageElement` EXIF-stripping fallback, and moved dev-only tooling (`shadcn`, `tw-animate-css`) out of production dependencies (`0` prod CVEs).
+- **Rate Limiting & AI Hardening:** Added zero-dep sliding-window rate limiter (upgrading automatically to Upstash Redis REST when configured), rate-limited `/api/foods/catalog` and `/api/foods/manifest`, strict JPEG/PNG/WebP MIME & `3.5 MB` data-URL validation, prompt-injection sanitization, system/user prompt separation, deterministic post-generation allergen guard, strict Zod upper bounds, 3-failure AI circuit breaker, `HTMLImageElement` EXIF-stripping fallback, and moved dev-only tooling (`shadcn`, `tw-animate-css`) out of production dependencies (`0` prod CVEs).
 
 ### Added
 - **ACID Multi-Chunk Sync & Dexie v4:** Upgraded `OpenCaloryDB` to v4 with indexed `updatedAt` + upgrade backfill, libSQL interactive transactions (`client.transaction('write')`) with 6-table LWW reconciliation, selective tombstone pruning, `GET /api/db/sync?since=`, atomic multi-chunk `replace` staging (`sync_replace_staging`), non-destructive client pull merges, `navigator.locks`, and `BroadcastChannel('opencalory_sync_events')`.
 - **PWA v8, Complete Icon Stack & Offline Fallback:** Added opaque `180×180` `apple-touch-icon.png`, `favicon.ico`, `32×32` favicon, maskable 192/512 icons, `/offline` route, SW v8 (`AbortController` timeouts, gated `SKIP_WAITING`, update toast, `?reset-sw=1` kill-switch), and iOS Safari non-standalone eviction warning.
-- **Health, Observability & Compliance:** Added `GET /api/health` (wired to `Dockerfile`, `railway.json`, `render.yaml`), `GET /api/config`, static `/privacy` & `/terms` pages with non-medical/allergen disclaimers, root `NOTICE`, DSR full device wipe (`wipeAllDeviceData`), `StorageHealthBanner`, `MidnightRolloverSync`, structured stdout JSON logs + security audit events, and opt-in `NEXT_PUBLIC_ENABLE_VERCEL_ANALYTICS`.
+- **Health, Observability & Compliance:** Added `GET /api/health` (wired to `Dockerfile`, `railway.json`, `render.yaml`, with one-time server env validation), `GET /api/config`, static `/privacy` & `/terms` pages with non-medical/allergen disclaimers, root `NOTICE`, DSR full device wipe (`wipeAllDeviceData`), pre-import diff preview modal for both `merge` and `replace` backups, `StorageHealthBanner`, `MidnightRolloverSync`, structured stdout JSON logs + security audit events (including committed multi-chunk `sync_replace`), and opt-in `NEXT_PUBLIC_ENABLE_VERCEL_ANALYTICS`.
 - **Nutrition, Accessibility & Engineering Quality:** Added canonical-kcal `kcal ↔ kJ` (`4.184`) display preference, alcohol `7 kcal/g` + exact `oz`/`fl oz` math, WCAG AA light-mode `--macro-fat` (`#8a6300`), modal focus traps & unsaved-draft guards, lazy-loaded search/quick-add drawers, `robots.ts`/`sitemap.ts`, OPFS `.tmp.db` orphan cleanup, `tsconfig.strict.json` (`noUncheckedIndexedAccess` across all production `src/**`), modular decomposition of 5 oversized UI components, SHA-pinned GitHub Actions CI + Docker SBOM/provenance + `check:licenses`, Dexie v1→v4 migration test, Playwright E2E suite, and `ARCHITECTURE.md` / `THREAT_MODEL.md` / `RUNBOOKS.md`.
 
 ### Changed
-- **Static App Shell & Catalog Delivery:** Removed `force-dynamic` from `src/app/layout.tsx` so all 10 UI routes statically prerender, redirected bundled `/api/foods/catalog` (`307`) to static `/data/food-catalog.db.gz` (preserving external `FOOD_CATALOG_DIR` streaming), and stopped Settings page loads from firing live upstream AI pings (`/api/ai/health?mode=config`).
+- **Static App Shell & Catalog Delivery:** Removed `force-dynamic` from `src/app/layout.tsx` so all 10 UI routes statically prerender, redirected bundled `/api/foods/catalog` (`307`) to static `/data/food-catalog.db.gz` (even when excluded from serverless traces on Vercel; preserving external `FOOD_CATALOG_DIR` streaming), consolidated `server-catalog.ts` onto a single read-only `node:sqlite` connection (falling back to `@libsql/client`), and stopped Settings page loads from firing live upstream AI pings (`/api/ai/health?mode=config`).
+
+### Fixed
+- **Local-Only Wipe Safety:** Prevented `wipeAllDeviceData({ includeServer: false })` from emitting central DB `clear` mutations while cloud sync is enabled via `runWithoutCloudSync`.
+- **`LOCAL_ONLY` Boot Handling:** Short-circuited `GET /api/auth/sync-session` when `LOCAL_ONLY=true` and awaited `waitForRuntimeConfig()` in `AppBootGate` so `LOCAL_ONLY=true` + `SYNC_ACCESS_KEY` never causes a boot lockout.
+- **PWA Manifest & E2E Hardening:** Matched manifest screenshot sizes to actual PNG dimensions (`2160x1350`, `780x1688`), scoped the `axe-core` `try/catch` in `e2e/multi-tab-and-a11y.spec.ts` strictly to the dynamic import, and aligned `src/lib/config/env.ts` timeout/origin keys with runtime env vars.
 
 ## [v0.5.1] - 2026-12-22
 

@@ -67,7 +67,7 @@ async function handleGet(request: NextRequest) {
 
   const offUserAgent =
     process.env.OPENFOODFACTS_USER_AGENT?.trim() ||
-    'openCalory/0.5.1 (https://github.com/NathanP278/openCalory)';
+    'openCalory/0.6.0 (https://github.com/NathanP278/openCalory)';
 
   try {
     const upstreamRes = await fetch(targetUrl.toString(), {
