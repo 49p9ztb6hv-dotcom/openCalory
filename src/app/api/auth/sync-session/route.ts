@@ -9,20 +9,11 @@ import {
   isSyncServerLockedUnconfigured,
   verifyPassphrase,
 } from '@/lib/auth/sync-auth';
-import {
-  hasValidRequestOrigin,
-  shouldUseSecureCookie,
-} from '@/lib/auth/request-origin';
+import { shouldUseSecureCookie } from '@/lib/auth/request-origin';
+import { requireJsonMutationGuards } from '@/lib/auth/request-guards';
 import { runDiagnosedRoute } from '@/lib/server-diagnostics';
 
 export const dynamic = 'force-dynamic';
-
-function invalidOriginResponse() {
-  return NextResponse.json(
-    { ok: false, error: 'Invalid origin' },
-    { status: 403, headers: NO_STORE_HEADERS }
-  );
-}
 
 export async function GET(request?: Request) {
   return runDiagnosedRoute('auth_session', () => handleGet(request), {
@@ -48,9 +39,8 @@ export async function POST(request: Request) {
 }
 
 async function handlePost(request: Request) {
-  if (!hasValidRequestOrigin(request)) {
-    return invalidOriginResponse();
-  }
+  const guardError = requireJsonMutationGuards(request, { requireJsonBody: true });
+  if (guardError) return guardError;
 
   if (isSyncServerLockedUnconfigured()) {
     return NextResponse.json(
@@ -125,9 +115,8 @@ export async function DELETE(request?: Request) {
 }
 
 async function handleDelete(request?: Request) {
-  if (!hasValidRequestOrigin(request)) {
-    return invalidOriginResponse();
-  }
+  const guardError = requireJsonMutationGuards(request, { requireJsonBody: false });
+  if (guardError) return guardError;
 
   const unconfiguredLock = isSyncServerLockedUnconfigured();
   const authRequired = isSyncAuthConfigured() || unconfiguredLock;

@@ -3,6 +3,7 @@ import { getServerAiConfig, callVisionChatCompletion, AiServiceError } from '@/l
 import { parseAiJsonResponse, AiMealScanResponseSchema } from '@/lib/ai/schemas';
 import { enrichMealItemsWithStaples } from '@/lib/foods/staples-search';
 import { NO_STORE_HEADERS, requireSyncAuth } from '@/lib/auth/sync-auth';
+import { requireJsonMutationGuards } from '@/lib/auth/request-guards';
 import { requireNotServerLocalOnly } from '@/lib/config/server-local-only';
 import { runDiagnosedRoute } from '@/lib/server-diagnostics';
 import type { Micronutrients } from '@/types/nutrition';
@@ -18,6 +19,11 @@ export async function POST(request: Request) {
 async function handlePost(request: Request) {
   const localOnlyError = requireNotServerLocalOnly();
   if (localOnlyError) return localOnlyError;
+
+  const guardError = requireJsonMutationGuards(request, {
+    allowBearerWithoutOrigin: true,
+  });
+  if (guardError) return guardError;
 
   const authError = requireSyncAuth(request);
   if (authError) return authError;

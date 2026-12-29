@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { getServerAiConfig, callVisionChatCompletion, AiServiceError } from '@/lib/ai/openai-compat';
 import { parseAiJsonResponse, AiLabelOcrResponseSchema } from '@/lib/ai/schemas';
 import { NO_STORE_HEADERS, requireSyncAuth } from '@/lib/auth/sync-auth';
+import { requireJsonMutationGuards } from '@/lib/auth/request-guards';
 import { requireNotServerLocalOnly } from '@/lib/config/server-local-only';
 import { runDiagnosedRoute } from '@/lib/server-diagnostics';
 
@@ -16,6 +17,11 @@ export async function POST(request: Request) {
 async function handlePost(request: Request) {
   const localOnlyError = requireNotServerLocalOnly();
   if (localOnlyError) return localOnlyError;
+
+  const guardError = requireJsonMutationGuards(request, {
+    allowBearerWithoutOrigin: true,
+  });
+  if (guardError) return guardError;
 
   const authError = requireSyncAuth(request);
   if (authError) return authError;
