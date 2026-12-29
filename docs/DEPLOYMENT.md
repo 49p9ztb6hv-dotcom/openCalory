@@ -187,8 +187,13 @@ All variables are optional. See [`.env.example`](../.env.example) for a copy-rea
 | --- | --- | --- |
 | `TURSO_DATABASE_URL` | Local SQLite (`file:./opencalory.db` or `file:/app/data/opencalory.db`) | LibSQL / Turso URL (`libsql://...`) or local SQLite file URL (`file:...`). `DATABASE_URL` also accepted. |
 | `TURSO_AUTH_TOKEN` | *(unset)* | Auth token for Turso Cloud (`DATABASE_AUTH_TOKEN` also accepted). |
-| `SYNC_ACCESS_KEY` | *(unset)* | Passphrase protecting `/api/db/sync` and `/api/ai/*` on public deployments. |
+| `SYNC_ACCESS_KEY` | *(unset — fail-closed)* | Passphrase protecting `/api/db/sync`, `/api/ai/*`, `/api/suite/status`, and `/api/weight/status`. When unset, remote sync/AI APIs return `403 SYNC_KEY_REQUIRED` while local browser logging works out of the box. |
+| `ALLOW_UNAUTHENTICATED_SELFHOST` | `false` | Escape hatch allowing unauthenticated sync/AI on trusted private LAN / localhost setups only. Never enable on public URLs. |
 | `OPENCALORY_PUBLIC_ORIGIN` | *(auto-detected)* | Strict public HTTPS origin (no path or trailing slash) for reverse-proxy CSRF and `Secure` cookie checks. |
+| `OPENCALORY_PUBLIC_URL` | `https://opencalory.app` | Canonical public base URL for `/sitemap.xml`. |
+| `UPSTASH_REDIS_REST_URL` / `UPSTASH_REDIS_REST_TOKEN` | *(unset)* | Optional Upstash Redis REST backend for cross-isolate sliding-window rate limiting on serverless hosts (falls back to zero-dep in-memory LRU limiter). |
+| `LOG_LEVEL` | `info` | Structured JSON stdout log level (`debug`, `info`, `warn`, `error`). |
+| `NEXT_PUBLIC_ENABLE_VERCEL_ANALYTICS` | `false` | Strictly opt-in toggle for `@vercel/analytics` and `@vercel/speed-insights` (off by default and always disabled in Local-Only mode). |
 | `LOCAL_ONLY` / `NEXT_PUBLIC_LOCAL_ONLY` | `false` | Set to `true` to enforce Local-Only Mode server-wide (`403 Forbidden` on sync, AI, shortcut, and bridge routes). |
 | `OPENSUITE_BRIDGE_KEY` | *(falls back to `SHORTCUT_API_KEY`)* | Shared Bearer secret authenticating `POST /api/suite/bridge` for Tier 2 openSuite REST sync. |
 | `SHORTCUT_API_KEY` | *(unset)* | Bearer token enabling two-way Apple Health iOS Shortcut sync (`GET /api/weight/latest` and `POST /api/weight/import`). |
@@ -207,3 +212,12 @@ All variables are optional. See [`.env.example`](../.env.example) for a copy-rea
 | `NUTRITIONIX_APP_ID` / `NUTRITIONIX_APP_KEY` | *(unset)* | Opt-in live-only Nutritionix API credentials. |
 | `OPENCALORY_LOG_FILE` | *(unset)* | Optional path for rotating metadata-only JSONL server diagnostics (`1 MiB × 3`). |
 | `PORT` | `3000` | Host port exposed by `docker-compose.yml` and Node server. |
+
+---
+
+## 9. Health Checks, Architecture & Incident Runbooks
+
+- **Health probe:** `GET /api/health` returns JSON liveness/readiness (`ok`, `version`, `uptimeSec`, `localOnly`, `db`, `catalog`) with `Cache-Control: no-store`. Wired into `Dockerfile` `HEALTHCHECK`, `railway.json`, and `render.yaml`.
+- **Architecture:** [docs/ARCHITECTURE.md](ARCHITECTURE.md)
+- **STRIDE Threat Model:** [docs/THREAT_MODEL.md](THREAT_MODEL.md)
+- **Operations & Recovery Runbooks:** [docs/RUNBOOKS.md](RUNBOOKS.md) (emergency SW kill-switch, key rotation, IndexedDB recovery, SQLite/Turso backup & restore drills)

@@ -2,31 +2,29 @@
 
 ## Supported Versions
 
-We release patches and security fixes for the latest version on the `main` branch.
+Security fixes are applied to the latest minor release on the `main` branch.
 
 | Version | Supported |
-| ------- | --------- |
-| Latest (`main`) | Yes |
-| Older releases | Best effort / Please upgrade |
+| :--- | :---: |
+| `0.5.x` (latest on `main`) | Yes |
+| `< 0.5.0` | No (please upgrade) |
 
 ## Reporting a Vulnerability
 
-If you discover a security vulnerability in **openCalory**, please **do not** open a public issue.
+**Please do not report security vulnerabilities via public GitHub Issues.**
 
-Instead, report it responsibly via:
-- [GitHub Private Vulnerability Reporting](https://github.com/NathanP278/openCalory/security/advisories/new)
-- Or contact the maintainers directly through the email provided in the repository profile.
+1. Use GitHub's private **Security Advisories** feature (`Security → Advisories → Report a vulnerability`) on `https://github.com/NathanP278/openCalory`.
+2. Include:
+   - Affected file path(s), route(s), or build version
+   - Step-by-step reproduction instructions or proof of concept
+   - Estimated impact (e.g., auth bypass, XSS, secret exposure, data corruption)
+3. **Response Targets:**
+   - Initial acknowledgment within **72 hours**
+   - Triage & severity assessment within **7 days**
+   - Coordinated disclosure after a fix is published
 
-Please include:
-- A description of the vulnerability and its potential impact
-- Detailed steps to reproduce or a minimal proof of concept
-- Any potential remediations or pull requests if available
+## Self-Hosting Security Baseline
 
-We will acknowledge receipt promptly, assess the issue, and provide an estimated timeline for a fix.
-
-## Self-Hosting Security Recommendations
-
-When self-hosting openCalory on a public server:
-1. **Always set `SYNC_ACCESS_KEY`:** Protects synchronization and AI proxy endpoints behind signed session cookies or Bearer authentication.
-2. **Use HTTPS:** Web camera access (for barcode scanning) and service workers require a secure origin (HTTPS or `localhost`). Place production deployments behind a reverse proxy with TLS (such as Caddy, Nginx, or Cloudflare).
-3. **Keep secrets on the server:** Never commit `.env` or `.env.local` files containing `AI_API_KEY`, `TURSO_AUTH_TOKEN`, or other credentials.
+- **Fail-closed remote APIs:** Leaving `SYNC_ACCESS_KEY` unset disables `/api/db/sync`, `/api/ai/*`, `/api/suite/status`, and `/api/weight/status` (`403 SYNC_KEY_REQUIRED`) while keeping local browser-only logging functional. Never enable `ALLOW_UNAUTHENTICATED_SELFHOST=true` on a publicly reachable host.
+- **Transport:** Always run behind HTTPS (Caddy, Nginx, Traefik, Tailscale, Vercel, Render, or Railway) and set `OPENCALORY_PUBLIC_ORIGIN` when proxying HTTPS traffic.
+- **Privacy:** Meal photos are EXIF-stripped on-device before AI upload, and server diagnostics redact all PII, credentials, and payloads. See [docs/THREAT_MODEL.md](docs/THREAT_MODEL.md) for the full STRIDE analysis.

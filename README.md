@@ -222,7 +222,11 @@ See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md#7-connecting-opensuite-opencalory--o
 | `npm run build` | Build the optimized production bundle and verify WASM & worker assets |
 | `npm start` | Start the production Next.js server |
 | `npm run lint` | Run ESLint across the codebase |
-| `npm test` | Run the full Vitest unit, component, and property-based test suite |
+| `npm run typecheck` | Run TypeScript typechecking (`tsc --noEmit`) |
+| `npm run typecheck:strict` | Run strict-indexing typecheck (`noUncheckedIndexedAccess`) across all production `src/**` |
+| `npm run check:licenses` | Audit all production dependency licenses against the permissive allowlist |
+| `npm test` | Run the full Vitest unit, component, migration, and property-based test suite |
+| `npm run test:e2e` | Run Playwright E2E suite across desktop & mobile viewports (install `@playwright/test` first) |
 | `npm run test:watch` | Run Vitest in interactive watch mode |
 | `npm run food-db:build` | Rebuild the built-in 130,362-food SQLite FTS5 catalog (`public/data/food-catalog.db.gz`) |
 | `npm run rust:fts-ranker` | Rebuild `public/wasm/fts-ranker.wasm` from `tools/fts-ranker` (optional; prebuilt binary committed) |
@@ -232,6 +236,9 @@ See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md#7-connecting-opensuite-opencalory--o
 ## Documentation & Community
 
 - [Deployment & Self-Hosting Guide](docs/DEPLOYMENT.md) — Vercel, Render, Railway, Docker Compose, GHCR, HTTPS, Turso, AI, Apple Health, and openSuite
+- [System Architecture](docs/ARCHITECTURE.md) — Static shell, Dexie v4, OPFS SQLite-WASM, SW v8, and ACID sync diagram
+- [STRIDE Threat Model](docs/THREAT_MODEL.md) — Single-owner self-hosted threat analysis and mitigations
+- [Operations & Incident Runbooks](docs/RUNBOOKS.md) — SW kill-switch, key rotation, IndexedDB recovery, and SQLite/Turso backup/restore drills
 - [Changelog](CHANGELOG.md) — Release history
 - [Design System](DESIGN.md) — Obsidian Precision tokens, typography, nutrition palette, and component architecture
 - [Product Principles](PRODUCT.md) — Product scope, adherence neutrality, and openSuite boundaries
@@ -239,7 +246,7 @@ See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md#7-connecting-opensuite-opencalory--o
 - [Code of Conduct](CODE_OF_CONDUCT.md) — Community standards
 - [Security Policy](SECURITY.md) — Private vulnerability reporting and access-control architecture
 - [Accessibility Statement](ACCESSIBILITY.md) — WCAG 2.1 Level AA commitments
-- [Food Data Licenses](DATA_LICENSES.md) — Upstream nutrition dataset attributions and ODbL-1.0 notices
+- [Third-Party Notices](NOTICE) & [Food Data Licenses](DATA_LICENSES.md) — Upstream nutrition dataset attributions and ODbL-1.0 notices
 
 ---
 
