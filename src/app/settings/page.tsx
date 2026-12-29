@@ -133,7 +133,14 @@ export default function SettingsPage() {
                   <strong className="text-foreground font-semibold">
                     Offline Storage &amp; Privacy:
                   </strong>{" "}
-                  100% stored on-device in IndexedDB with optional cloud sync.
+                  100% stored on-device in IndexedDB with optional cloud sync.{" "}
+                  <Link href="/privacy" className="text-foreground underline underline-offset-2">
+                    Privacy
+                  </Link>{" "}
+                  ·{" "}
+                  <Link href="/terms" className="text-foreground underline underline-offset-2">
+                    Terms &amp; Disclaimer
+                  </Link>
                 </span>
               </div>
             </div>

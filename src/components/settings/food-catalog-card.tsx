@@ -201,7 +201,17 @@ export function FoodCatalogCard({ className }: { className?: string }) {
           <strong className="text-foreground">FoodRepo</strong> (CC BY 4.0), and open national food composition tables (USDA FoodData Central, BLS 4.0, CNF, CoFID, AUSNUT, MEXT, Ciqual, NEVO, Frida, Livsmedelsverket, TBCA/TACO, and Anuvaad INDB).
         </p>
         <p>
-          The compiled database artifact is distributed under <strong className="text-foreground">ODbL-1.0</strong> while the application source code retains its repository license (MIT). See{' '}
+          The compiled database artifact is distributed under{' '}
+          <a
+            href="https://opendatacommons.org/licenses/odbl/1-0/"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="font-semibold text-foreground underline underline-offset-2 hover:opacity-80"
+          >
+            ODbL-1.0
+          </a>{' '}
+          while the application source code retains its repository license (MIT). See{' '}
+          <code className="font-mono text-[10px] text-foreground">NOTICE</code> and{' '}
           <code className="font-mono text-[10px] text-foreground">DATA_LICENSES.md</code> for full dataset attributions.
         </p>
       </div>

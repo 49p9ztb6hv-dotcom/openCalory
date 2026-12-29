@@ -820,6 +820,9 @@ export function AiMealScannerSheet({
       {isAnalyzing ? (
         <MealScanProgressPill phase={scanPhase} chunks={scanChunks} onCancel={handleCancelScan} />
       ) : null}
+      <p className="text-[11px] text-muted-foreground leading-snug text-center px-1">
+        Photos (EXIF stripped) &amp; meal text are sent to your configured AI endpoint. Values are AI estimates—verify portions &amp; allergens before logging.
+      </p>
     </>
   );
 
