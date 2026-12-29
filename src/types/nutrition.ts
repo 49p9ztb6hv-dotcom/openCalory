@@ -195,6 +195,7 @@ export interface MealSlotConfig {
 }
 
 export type UnitSystem = 'metric' | 'imperial';
+export type EnergyUnit = 'kcal' | 'kJ';
 
 export interface UserProfile {
   sex: 'male' | 'female';
@@ -226,6 +227,7 @@ export interface UserGoals {
   trainingDayTargets?: DailyMacroTargets;
   weightUnit?: 'kg' | 'lb';
   unitSystem?: UnitSystem;
+  energyUnit?: EnergyUnit;
   onboardingCompletedAt?: number;
   onboardingDismissedAt?: number;
   lastCheckInAt?: number;

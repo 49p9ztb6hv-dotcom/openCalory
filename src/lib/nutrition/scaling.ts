@@ -5,6 +5,9 @@ import type {
   Micronutrients,
   NutritionBasis,
 } from '@/types/nutrition';
+import { FL_OZ_TO_ML, OZ_TO_GRAMS } from './unit-conversion';
+
+export const ALCOHOL_KCAL_PER_GRAM = 7;
 
 const INVARIANT_UNITS = new Set(['g', 'ml', 'oz', 'fl oz', 'tbsp', 'tsp']);
 
@@ -193,7 +196,7 @@ function resolveOptionGrams(option: FoodServingOption): number {
   if (u === 'g' || u === 'ml') return 1;
   const g = posFinite(option.grams);
   if (g > 0) return g;
-  return u === 'oz' ? 28.35 : u === 'fl oz' ? 29.57 : 0;
+  return u === 'oz' ? OZ_TO_GRAMS : u === 'fl oz' ? FL_OZ_TO_ML : 0;
 }
 
 /** Scales food nutrients based on the selected FoodServingOption and entered amount. */
@@ -255,9 +258,53 @@ export function scaleFoodByOption(
   };
 }
 
-/** Calculates total calories from macronutrients using Atwater factors (4-4-9). */
-export function computeMacroCalories(proteinG: number, carbsG: number, fatG: number): number {
-  return round2(4 * posFinite(proteinG) + 4 * posFinite(carbsG) + 9 * posFinite(fatG));
+/** Calculates total calories from macronutrients using Atwater factors (4-4-9) plus optional alcohol (7 kcal/g). */
+export function computeMacroCalories(
+  proteinG: number,
+  carbsG: number,
+  fatG: number,
+  alcoholG = 0
+): number {
+  return round2(
+    4 * posFinite(proteinG) +
+      4 * posFinite(carbsG) +
+      9 * posFinite(fatG) +
+      ALCOHOL_KCAL_PER_GRAM * posFinite(alcoholG)
+  );
+}
+
+export interface MacroCalorieReconciliation {
+  estimatedKcal: number;
+  reportedKcal: number;
+  deltaKcal: number;
+  deltaPct: number;
+  withinTolerance: boolean;
+}
+
+/**
+ * Reconciles reported calories against Atwater macro + alcohol (7 kcal/g) totals.
+ */
+export function reconcileMacroCalories(
+  macros: Pick<MacroNutrients, 'calories' | 'protein' | 'carbs' | 'fat'>,
+  alcoholG = 0,
+  tolerancePct = 20
+): MacroCalorieReconciliation {
+  const reportedKcal = posFinite(macros.calories);
+  const estimatedKcal = computeMacroCalories(
+    macros.protein,
+    macros.carbs,
+    macros.fat,
+    alcoholG
+  );
+  const deltaKcal = round2(reportedKcal - estimatedKcal);
+  const denom = Math.max(reportedKcal, estimatedKcal, 1);
+  const deltaPct = round2((Math.abs(deltaKcal) / denom) * 100);
+  const withinTolerance =
+    (reportedKcal === 0 && estimatedKcal === 0) ||
+    Math.abs(deltaKcal) <= 15 ||
+    deltaPct <= tolerancePct;
+
+  return { estimatedKcal, reportedKcal, deltaKcal, deltaPct, withinTolerance };
 }
 
 /** Pure helper scaling macronutrients and micronutrients by basis and amount. */

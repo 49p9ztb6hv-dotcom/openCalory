@@ -6,6 +6,7 @@ import { db, generateId } from '@/lib/db/opencalory-db';
 import { getTodayIsoDate, useLoggerStore } from '@/stores/logger-store';
 import { copyLogsFromDate, foodLogEntriesToRecipeIngredients, offsetIsoDate } from '@/lib/recipes/recipe-builder';
 import { DEFAULT_RDA_MICROS, resolveGoalsForDate } from '@/lib/nutrition/goals';
+import { convertEnergyValue, getEnergyUnitLabel, resolveEnergyUnit } from '@/lib/nutrition/unit-conversion';
 import { FoodRowSkeleton } from '@/components/ui/skeleton';
 import { CopyFromDateDrawer } from './copy-from-date-drawer';
 import {
@@ -85,6 +86,11 @@ export function MealSlotsView() {
     totalFiber += Number(entry.nutritionSnapshot.fiber) || 0;
   }
   const remainingCal = Math.round(activeGoals.dailyCalories - totalCalories);
+  const energyUnit = resolveEnergyUnit(activeGoals);
+  const energyLabel = getEnergyUnitLabel(energyUnit);
+  const displayTotalEnergy = convertEnergyValue(totalCalories, energyUnit);
+  const displayTargetEnergy = convertEnergyValue(activeGoals.dailyCalories, energyUnit);
+  const displayRemainingEnergy = convertEnergyValue(Math.abs(remainingCal), energyUnit);
 
   const isSelectMode = selectionState.date === activeDate && selectionState.active;
   const selectedIdSet = useMemo(
@@ -255,12 +261,12 @@ export function MealSlotsView() {
             <div>
               <span className="text-xs text-muted-foreground font-medium">Daily Consumed</span>
               <div className="text-2xl sm:text-3xl font-bold tabular-nums text-foreground mt-0.5">
-                {Math.round(totalCalories).toLocaleString()}{' '}
-                <span className="text-xs font-normal text-muted-foreground">/ {activeGoals.dailyCalories.toLocaleString()} kcal</span>
+                {displayTotalEnergy.toLocaleString()}{' '}
+                <span className="text-xs font-normal text-muted-foreground">/ {displayTargetEnergy.toLocaleString()} {energyLabel}</span>
               </div>
             </div>
             <span className={`text-xs font-semibold tabular-nums px-2 py-0.5 rounded-md bg-surface-sub border border-border shrink-0 ${remainingCal < 0 ? 'text-[var(--neutral-over)]' : 'text-[var(--macro-calories)]'}`}>
-              {remainingCal < 0 ? `+${Math.abs(remainingCal).toLocaleString()} surplus` : `${remainingCal.toLocaleString()} left`}
+              {remainingCal < 0 ? `+${displayRemainingEnergy.toLocaleString()} surplus` : `${displayRemainingEnergy.toLocaleString()} left`}
             </span>
           </div>
           <progress

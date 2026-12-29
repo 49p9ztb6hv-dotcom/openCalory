@@ -37,7 +37,9 @@ import {
   feetInchesToCm,
   kgToLb,
   lbToKg,
+  resolveEnergyUnit,
   resolveUnitSystem,
+  type EnergyUnit,
   type UnitSystem,
 } from '@/lib/nutrition/unit-conversion';
 import { SegmentedControl } from '@/components/ui/segmented-control';
@@ -165,6 +167,7 @@ export function GoalsCalculatorForm() {
   const isOnboardingOpen = useLoggerStore((s) => s.isOnboardingOpen);
   const [targetMode, setTargetMode] = useState<'calculator' | 'custom'>('calculator');
   const [unitSystem, setUnitSystem] = useState<UnitSystem>('metric');
+  const [energyUnit, setEnergyUnit] = useState<EnergyUnit>('kcal');
   const weightUnit: 'kg' | 'lb' = unitSystem === 'imperial' ? 'lb' : 'kg';
 
   const [sex, setSex] = useState<'male' | 'female'>('male');
@@ -212,6 +215,7 @@ export function GoalsCalculatorForm() {
         setTargetMode(goals.targetMode ?? 'calculator');
         const resolvedUnit = resolveUnitSystem(goals);
         setUnitSystem(resolvedUnit);
+        setEnergyUnit(resolveEnergyUnit(goals));
 
         const loadedActive: DailyMacroTargets = {
           calories: goals.dailyCalories,
@@ -417,6 +421,7 @@ export function GoalsCalculatorForm() {
         goalDeltaKcal,
         unitSystem,
         weightUnit,
+        energyUnit,
         weeklyCyclingEnabled,
         weeklySchedule: weeklyCyclingEnabled ? resolvedWeeklySchedule : existing?.weeklySchedule,
         trainingDayCyclingEnabled,
@@ -603,6 +608,22 @@ export function GoalsCalculatorForm() {
               className="w-full p-0.5 bg-card border border-border"
               buttonClassName="flex-1 px-2 py-1 text-xs"
               options={UNIT_SYSTEM_OPTIONS}
+            />
+            <span className="block text-xs font-medium text-muted-foreground pt-1">Energy Display</span>
+            <SegmentedControl<EnergyUnit>
+              role="group"
+              ariaLabel="Energy display unit"
+              value={energyUnit}
+              onChange={(next) => {
+                triggerHaptic(6);
+                setEnergyUnit(next);
+              }}
+              className="w-full p-0.5 bg-card border border-border"
+              buttonClassName="flex-1 px-2 py-1 text-xs"
+              options={[
+                { value: 'kcal', label: 'kcal' },
+                { value: 'kJ', label: 'kJ' },
+              ]}
             />
           </div>
         </div>

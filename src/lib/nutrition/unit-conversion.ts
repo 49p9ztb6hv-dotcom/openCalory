@@ -1,9 +1,49 @@
-import type { UnitSystem, UserGoals } from '@/types/nutrition';
+import type { EnergyUnit, UnitSystem, UserGoals } from '@/types/nutrition';
 
-export type { UnitSystem };
+export type { EnergyUnit, UnitSystem };
 
 export const KG_TO_LB = 2.2046226218;
 export const CM_PER_INCH = 2.54;
+export const KCAL_TO_KJ = 4.184;
+export const OZ_TO_GRAMS = 28.349523125;
+export const FL_OZ_TO_ML = 29.5735295625;
+
+export function kcalToKj(kcal: number): number {
+  if (!Number.isFinite(kcal)) return 0;
+  return kcal * KCAL_TO_KJ;
+}
+
+export function kjToKcal(kj: number): number {
+  if (!Number.isFinite(kj)) return 0;
+  return kj / KCAL_TO_KJ;
+}
+
+export function convertEnergyValue(kcal: number, unit: EnergyUnit = 'kcal'): number {
+  if (!Number.isFinite(kcal)) return 0;
+  return unit === 'kJ' ? kcalToKj(kcal) : kcal;
+}
+
+export function getEnergyUnitLabel(unit: EnergyUnit = 'kcal'): EnergyUnit {
+  return unit === 'kJ' ? 'kJ' : 'kcal';
+}
+
+export function formatEnergy(
+  kcal: number,
+  unit: EnergyUnit = 'kcal',
+  options?: { includeUnit?: boolean; signed?: boolean }
+): string {
+  const converted = Math.round(convertEnergyValue(kcal, unit));
+  const prefix = options?.signed && converted > 0 ? '+' : '';
+  const numStr = `${prefix}${converted.toLocaleString('en-US')}`;
+  if (options?.includeUnit === false) return numStr;
+  return `${numStr} ${getEnergyUnitLabel(unit)}`;
+}
+
+export function resolveEnergyUnit(
+  goals?: Pick<UserGoals, 'energyUnit'> | null
+): EnergyUnit {
+  return goals?.energyUnit === 'kJ' ? 'kJ' : 'kcal';
+}
 
 export function kgToLb(kg: number): number {
   if (!Number.isFinite(kg)) return 0;

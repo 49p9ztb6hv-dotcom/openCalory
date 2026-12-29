@@ -3,6 +3,8 @@
 import React, { useState, useRef } from 'react';
 import { motion } from 'motion/react';
 import type { DailySummary, MacroMetric } from '@/lib/nutrition/daily-summary';
+import { convertEnergyValue, getEnergyUnitLabel } from '@/lib/nutrition/unit-conversion';
+import type { EnergyUnit } from '@/types/nutrition';
 import { SegmentedControl } from '@/components/ui/segmented-control';
 import { AnimatedNumber } from '@/components/motion/motion-primitives';
 import { EASE_EXPRESSIVE, isTestEnvironment, triggerHaptic } from '@/lib/motion';
@@ -24,6 +26,7 @@ export interface DayNutritionPoint {
 export interface MacroBentoGridProps {
   summary: DailySummary;
   weeklyDays?: DayNutritionPoint[];
+  energyUnit?: EnergyUnit;
   onSelectDate?: (isoDate: string) => void;
   className?: string;
 }
@@ -76,7 +79,7 @@ function MacroColumnBar({
   );
 }
 
-export function MacroBentoGrid({ summary, weeklyDays = [], onSelectDate, className = '' }: MacroBentoGridProps) {
+export function MacroBentoGrid({ summary, weeklyDays = [], energyUnit = 'kcal', onSelectDate, className = '' }: MacroBentoGridProps) {
   const [mode, setMode] = useState<DisplayMode>('consumed');
   const [heroView, setHeroView] = useState<HeroView>('daily');
   const swipeStartX = useRef<number | null>(null);
@@ -88,12 +91,23 @@ export function MacroBentoGrid({ summary, weeklyDays = [], onSelectDate, classNa
   };
 
   const { calories, protein, carbs, fat, fiber } = summary;
+  const energyLabel = getEnergyUnitLabel(energyUnit);
+  const displayCalories: MacroMetric =
+    energyUnit === 'kJ'
+      ? {
+          ...calories,
+          consumed: convertEnergyValue(calories.consumed, 'kJ'),
+          target: convertEnergyValue(calories.target, 'kJ'),
+          remaining: convertEnergyValue(calories.remaining, 'kJ'),
+          delta: convertEnergyValue(calories.delta, 'kJ'),
+        }
+      : calories;
   const viewW = 180, viewH = 142, cx = 90, cy = 88, radius = 74, strokeWidth = 11;
   const circumference = 2 * Math.PI * radius;
   const arcSpan = circumference * (240 / 360);
   const activeSpan = arcSpan * (Math.min(100, Math.max(0, calories.percent)) / 100);
-  const centerPrimaryText = formatMetricVal(calories, mode);
-  const centerSubLabel = mode === 'consumed' ? 'Consumed' : calories.overTarget ? 'Surplus' : 'Remaining';
+  const centerPrimaryText = formatMetricVal(displayCalories, mode);
+  const centerSubLabel = mode === 'consumed' ? 'Consumed' : displayCalories.overTarget ? 'Surplus' : 'Remaining';
 
   const days =
     weeklyDays.length > 0
@@ -115,7 +129,7 @@ export function MacroBentoGrid({ summary, weeklyDays = [], onSelectDate, classNa
         ];
 
   const weeklySummaryRows = [
-    { metric: calories, unit: 'kcal', unitCls: 'font-normal text-muted-foreground', targetSuffix: '' },
+    { metric: displayCalories, unit: energyLabel, unitCls: 'font-normal text-muted-foreground', targetSuffix: '' },
     { metric: protein, unit: 'P', unitCls: 'font-semibold text-[var(--macro-protein)]', targetSuffix: 'g' },
     { metric: fat, unit: 'F', unitCls: 'font-semibold text-[var(--macro-fat)]', targetSuffix: 'g' },
     { metric: carbs, unit: 'C', unitCls: 'font-semibold text-[var(--macro-carbs)]', targetSuffix: 'g' },
@@ -167,17 +181,17 @@ export function MacroBentoGrid({ summary, weeklyDays = [], onSelectDate, classNa
             <div className="text-center min-w-0">
               <div className="hero-flank-value font-bold tabular-nums text-foreground truncate">
                 <AnimatedNumber
-                  value={calories.overTarget ? calories.delta : calories.remaining}
-                  format={(n) => (calories.overTarget ? `+${Math.round(n).toLocaleString()}` : Math.round(n).toLocaleString())}
+                  value={displayCalories.overTarget ? displayCalories.delta : displayCalories.remaining}
+                  format={(n) => (displayCalories.overTarget ? `+${Math.round(n).toLocaleString()}` : Math.round(n).toLocaleString())}
                 />
               </div>
               <div className="text-xs font-medium text-muted-foreground mt-0.5">
-                {calories.overTarget ? 'Surplus' : 'Remaining'}
+                {displayCalories.overTarget ? 'Surplus' : 'Remaining'}
               </div>
             </div>
 
             <div className="relative flex items-center justify-center hero-arc-box shrink-0">
-              <svg viewBox={`0 0 ${viewW} ${viewH}`} className="w-full h-full overflow-visible" aria-label={`Calorie intake ${calories.consumed} of ${calories.target} kcal`}>
+              <svg viewBox={`0 0 ${viewW} ${viewH}`} className="w-full h-full overflow-visible" aria-label={`Calorie intake ${displayCalories.consumed} of ${displayCalories.target} ${energyLabel}`}>
                 <circle
                   cx={cx} cy={cy} r={radius} fill="none" stroke="var(--surface-track)" strokeWidth={strokeWidth}
                   strokeDasharray={`${arcSpan} ${circumference}`} strokeLinecap="round" transform={`rotate(150 ${cx} ${cy})`}
@@ -196,8 +210,8 @@ export function MacroBentoGrid({ summary, weeklyDays = [], onSelectDate, classNa
               <div className="absolute inset-0 flex flex-col items-center justify-center pt-4 px-4 text-center pointer-events-none">
                 <span data-digits={centerPrimaryText.length >= 6 ? 'long' : undefined} className="hero-center-value font-bold tracking-tight tabular-nums text-foreground">
                   <AnimatedNumber
-                    value={mode === 'consumed' ? calories.consumed : calories.overTarget ? calories.delta : calories.remaining}
-                    format={(n) => (mode === 'remaining' && calories.overTarget ? `+${Math.round(n).toLocaleString()}` : Math.round(n).toLocaleString())}
+                    value={mode === 'consumed' ? displayCalories.consumed : displayCalories.overTarget ? displayCalories.delta : displayCalories.remaining}
+                    format={(n) => (mode === 'remaining' && displayCalories.overTarget ? `+${Math.round(n).toLocaleString()}` : Math.round(n).toLocaleString())}
                   />
                 </span>
                 <span className="text-xs font-medium text-muted-foreground mt-0.5">{centerSubLabel}</span>
@@ -206,7 +220,7 @@ export function MacroBentoGrid({ summary, weeklyDays = [], onSelectDate, classNa
 
             <div className="text-center min-w-0">
               <div className="hero-flank-value font-bold tabular-nums text-foreground truncate">
-                <AnimatedNumber value={calories.target} />
+                <AnimatedNumber value={displayCalories.target} />
               </div>
               <div className="text-xs font-medium text-muted-foreground mt-0.5">Target</div>
             </div>

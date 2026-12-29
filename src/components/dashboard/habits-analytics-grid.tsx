@@ -5,6 +5,8 @@ import Link from 'next/link';
 import { motion } from 'motion/react';
 import type { DailySummary } from '@/lib/nutrition/daily-summary';
 import { computeLoggingStreak } from '@/lib/nutrition/analytics';
+import { convertEnergyValue, getEnergyUnitLabel } from '@/lib/nutrition/unit-conversion';
+import type { EnergyUnit } from '@/types/nutrition';
 import type { DayNutritionPoint } from './macro-bento-grid';
 import { AnimatedNumber } from '@/components/motion/motion-primitives';
 import { EASE_EXPRESSIVE, isTestEnvironment } from '@/lib/motion';
@@ -38,13 +40,16 @@ export interface HabitsAnalyticsGridProps {
   summary: DailySummary;
   weeklyDays: DayNutritionPoint[];
   thirtyDayDots: LoggedDayDot[];
+  energyUnit?: EnergyUnit;
   onSelectDate?: (isoDate: string) => void;
   className?: string;
 }
 
 export function HabitsAnalyticsGrid({
-  summary, weeklyDays, thirtyDayDots, onSelectDate, className = '',
+  summary, weeklyDays, thirtyDayDots, energyUnit = 'kcal', onSelectDate, className = '',
 }: HabitsAnalyticsGridProps) {
+  const energyLabel = getEnergyUnitLabel(energyUnit);
+  const toDisplayEnergy = (kcal: number) => convertEnergyValue(kcal, energyUnit);
   const { currentStreak, loggedCount, consistencyPct } = computeLoggingStreak(thirtyDayDots);
   const calTarget = Math.max(1, summary.calories.target);
   const calConsumed = summary.calories.consumed;
@@ -124,18 +129,18 @@ export function HabitsAnalyticsGrid({
                       <span className="text-[var(--macro-fat)] font-semibold">{fatShare}%</span> F
                     </>
                   ) : (
-                    `Target ${calTarget.toLocaleString()} kcal`
+                    `Target ${toDisplayEnergy(calTarget).toLocaleString()} ${energyLabel}`
                   )}
                 </span>
                 <span className="shrink-0">
-                  {summary.calories.overTarget ? `+${summary.calories.delta.toLocaleString()}` : `${summary.calories.remaining.toLocaleString()} left`}
+                  {summary.calories.overTarget ? `+${toDisplayEnergy(summary.calories.delta).toLocaleString()}` : `${toDisplayEnergy(summary.calories.remaining).toLocaleString()} left`}
                 </span>
               </div>
             </div>
 
             <div className="flex items-center justify-between gap-1 pt-2 border-t border-border">
               <span className="text-sm sm:text-base font-bold tabular-nums text-foreground whitespace-nowrap">
-                <AnimatedNumber value={summary.calories.consumed} /> <span className="text-xs font-normal text-muted-foreground">kcal</span>
+                <AnimatedNumber value={toDisplayEnergy(summary.calories.consumed)} /> <span className="text-xs font-normal text-muted-foreground">{energyLabel}</span>
               </span>
               <ChevronRight className="w-4 h-4 text-muted-foreground group-hover:text-foreground group-hover:translate-x-0.5 transition-all duration-150 shrink-0" aria-hidden="true" />
             </div>
@@ -161,8 +166,8 @@ export function HabitsAnalyticsGrid({
                     key={day.date}
                     type="button"
                     onClick={() => onSelectDate?.(day.date)}
-                    title={`${day.date}: ${Math.round(day.calories)} kcal`}
-                    aria-label={`View ${day.date} (${Math.round(day.calories)} kcal)`}
+                    title={`${day.date}: ${toDisplayEnergy(day.calories)} ${energyLabel}`}
+                    aria-label={`View ${day.date} (${toDisplayEnergy(day.calories)} ${energyLabel})`}
                     className={`h-full flex flex-col items-center justify-end gap-1 group rounded-md px-0.5 py-0.5 transition-colors ${
                       day.isSelected ? 'bg-surface-elevated ring-1 ring-border-focus' : 'hover:bg-surface-sub'
                     }`}
@@ -193,7 +198,7 @@ export function HabitsAnalyticsGrid({
             </div>
             <div className="flex items-center justify-between gap-2 pt-2 border-t border-border tabular-nums">
               <span className="text-sm sm:text-base font-bold text-foreground whitespace-nowrap">
-                {avg7dCalories.toLocaleString()} <span className="text-xs font-normal text-muted-foreground">kcal avg</span>
+                {toDisplayEnergy(avg7dCalories).toLocaleString()} <span className="text-xs font-normal text-muted-foreground">{energyLabel} avg</span>
               </span>
               <span className="text-[11px] text-muted-foreground shrink-0">{loggedWeeklyCount}/7d</span>
             </div>
@@ -223,7 +228,7 @@ export function HabitsAnalyticsGrid({
               <div role="group" className="grid grid-cols-10 gap-1.5" aria-label={`Food logging 30-day heatmap: ${loggedCount} of ${thirtyDayDots.length} days logged`}>
                 {thirtyDayDots.map((dot, idx) => {
                   const intensity = resolveDotIntensity(dot, calTarget);
-                  const label = `${dot.date}: ${DOT_STATUS[intensity]}${dot.calories !== undefined ? `, ${Math.round(dot.calories)} kcal` : ''}`;
+                  const label = `${dot.date}: ${DOT_STATUS[intensity]}${dot.calories !== undefined ? `, ${toDisplayEnergy(dot.calories)} ${energyLabel}` : ''}`;
                   return (
                     <button
                       key={dot.date}
@@ -270,8 +275,8 @@ export function HabitsAnalyticsGrid({
                 <div className="text-right tabular-nums">
                   <div className="text-[10px] font-medium uppercase tracking-wider text-muted-foreground leading-none">7D Bank</div>
                   <div className="text-sm font-bold whitespace-nowrap mt-0.5 leading-tight" style={{ color: weeklyBankDelta > 0 ? 'var(--neutral-over)' : 'var(--macro-calories)' }}>
-                    {weeklyBankDelta > 0 ? `+${weeklyBankDelta.toLocaleString()}` : weeklyBankDelta < 0 ? `-${Math.abs(weeklyBankDelta).toLocaleString()}` : '0'}
-                    <span className="text-[10px] font-medium text-muted-foreground ml-0.5">kcal</span>
+                    {weeklyBankDelta > 0 ? `+${toDisplayEnergy(weeklyBankDelta).toLocaleString()}` : weeklyBankDelta < 0 ? `-${toDisplayEnergy(Math.abs(weeklyBankDelta)).toLocaleString()}` : '0'}
+                    <span className="text-[10px] font-medium text-muted-foreground ml-0.5">{energyLabel}</span>
                   </div>
                 </div>
                 <ChevronRight className="w-4 h-4 text-muted-foreground group-hover:text-foreground group-hover:translate-x-0.5 transition-all shrink-0" aria-hidden="true" />
@@ -326,9 +331,9 @@ export function HabitsAnalyticsGrid({
 
             <div className="flex items-center justify-between gap-2 pt-2 border-t border-border text-xs tabular-nums">
               <span className="font-semibold text-foreground truncate">
-                {loggedWeeklyCount > 0 ? `${avg7dCalories.toLocaleString()} kcal/day avg` : 'Log meals to track pace'}
+                {loggedWeeklyCount > 0 ? `${toDisplayEnergy(avg7dCalories).toLocaleString()} ${energyLabel}/day avg` : 'Log meals to track pace'}
               </span>
-              <span className="text-[11px] text-muted-foreground shrink-0">Avg target {avg7dTarget.toLocaleString()}</span>
+              <span className="text-[11px] text-muted-foreground shrink-0">Avg target {toDisplayEnergy(avg7dTarget).toLocaleString()}</span>
             </div>
           </Link>
         </div>

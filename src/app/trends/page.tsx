@@ -24,7 +24,7 @@ import { IntakeTrendChart } from '@/components/trends/intake-trend-chart';
 import { WeeklyCheckInCard } from '@/components/trends/weekly-checkin-card';
 import { WeightHistoryList } from '@/components/trends/weight-history-list';
 import { formatInt } from '@/components/trends/chart-utils';
-import { formatWeight, resolveUnitSystem } from '@/lib/nutrition/unit-conversion';
+import { convertEnergyValue, formatWeight, getEnergyUnitLabel, resolveEnergyUnit, resolveUnitSystem } from '@/lib/nutrition/unit-conversion';
 import { MicronutrientPanel } from '@/components/dashboard/micronutrient-panel';
 import { AnimatedNumber, PageStagger, ScrollReveal, StaggerItem } from '@/components/motion/motion-primitives';
 import { useLoggerStore } from '@/stores/logger-store';
@@ -151,6 +151,9 @@ export default function TrendsPage() {
 
   const activeGoals = userGoals ?? FALLBACK_GOALS;
   const weightUnit: 'kg' | 'lb' = resolveUnitSystem(activeGoals) === 'imperial' ? 'lb' : 'kg';
+  const energyUnit = resolveEnergyUnit(activeGoals);
+  const energyLabel = getEnergyUnitLabel(energyUnit);
+  const toDisplayEnergy = (kcal: number) => convertEnergyValue(kcal, energyUnit);
   const safeFoodLogs = useMemo(() => foodLogs ?? [], [foodLogs]);
   const safeWeightLogs = useMemo(() => weightLogs ?? [], [weightLogs]);
 
@@ -253,8 +256,8 @@ export default function TrendsPage() {
               </div>
               <div className="flex items-baseline justify-between gap-2">
                 <div className="text-xl font-bold tabular-nums text-foreground">
-                  <AnimatedNumber value={analytics.weeklyNetBalance} format={formatSignedKcal} />{' '}
-                  <span className="text-xs font-normal text-muted-foreground">kcal</span>
+                  <AnimatedNumber value={toDisplayEnergy(analytics.weeklyNetBalance)} format={formatSignedKcal} />{' '}
+                  <span className="text-xs font-normal text-muted-foreground">{energyLabel}</span>
                 </div>
                 <span className="sm:hidden text-[11px] text-muted-foreground tabular-nums">
                   {analytics.weeklyNetBalance > 0 ? 'Net surplus' : analytics.weeklyNetBalance < 0 ? 'Net deficit' : 'On target'}
@@ -268,11 +271,11 @@ export default function TrendsPage() {
             <div className="col-span-1 bg-card border border-border rounded-xl p-3.5 sm:p-4 flex flex-col justify-between gap-1.5 min-w-0">
               <div className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground truncate">Daily Avg Intake</div>
               <div className="text-lg sm:text-xl font-bold tabular-nums text-foreground whitespace-nowrap">
-                <AnimatedNumber value={analytics.avgCalories} format={formatInt} />{' '}
-                <span className="text-xs font-normal text-muted-foreground">kcal</span>
+                <AnimatedNumber value={toDisplayEnergy(analytics.avgCalories)} format={formatInt} />{' '}
+                <span className="text-xs font-normal text-muted-foreground">{energyLabel}</span>
               </div>
               <div className="text-[11px] text-muted-foreground tabular-nums truncate">
-                Target {formatInt(analytics.avgTargetCalories)} kcal
+                Target {formatInt(toDisplayEnergy(analytics.avgTargetCalories))} {energyLabel}
               </div>
             </div>
 
@@ -356,7 +359,7 @@ export default function TrendsPage() {
                 {adaptive.status === 'ready' && adaptive.observedTdee !== null && (
                   <div className="text-right tabular-nums shrink-0">
                     <div className="text-sm font-bold text-foreground">
-                      {formatInt(adaptive.observedTdee)} <span className="text-[11px] font-normal text-muted-foreground">kcal</span>
+                      {formatInt(toDisplayEnergy(adaptive.observedTdee))} <span className="text-[11px] font-normal text-muted-foreground">{energyLabel}</span>
                     </div>
                     <div className="text-[11px] text-muted-foreground">Observed</div>
                   </div>

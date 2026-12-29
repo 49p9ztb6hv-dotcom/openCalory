@@ -11,7 +11,7 @@ import { DEFAULT_RDA_MICROS, resolveGoalsForDate } from '@/lib/nutrition/goals';
 import { aggregateDailySummary } from '@/lib/nutrition/daily-summary';
 import { computeAdaptiveTdee } from '@/lib/nutrition/adaptive-tdee';
 import { computeRangeAnalytics } from '@/lib/nutrition/analytics';
-import { formatWeight, resolveUnitSystem } from '@/lib/nutrition/unit-conversion';
+import { convertEnergyValue, formatEnergy, formatWeight, getEnergyUnitLabel, resolveEnergyUnit, resolveUnitSystem } from '@/lib/nutrition/unit-conversion';
 import { offsetIsoDate } from '@/lib/recipes/recipe-builder';
 import { MacroBentoGrid, type DayNutritionPoint } from '@/components/dashboard/macro-bento-grid';
 import { HabitsAnalyticsGrid, type LoggedDayDot } from '@/components/dashboard/habits-analytics-grid';
@@ -192,6 +192,8 @@ export default function HomePage() {
 
   const activeGoals = userGoals ?? FALLBACK_GOALS;
   const weightUnit: 'kg' | 'lb' = resolveUnitSystem(activeGoals) === 'imperial' ? 'lb' : 'kg';
+  const energyUnit = resolveEnergyUnit(activeGoals);
+  const energyLabel = getEnergyUnitLabel(energyUnit);
   const resolvedActiveGoals = useMemo(
     () => resolveGoalsForDate(activeGoals, activeDate, { isTrainingDay: Boolean(activeTrainingDay) }),
     [activeGoals, activeDate, activeTrainingDay]
@@ -429,10 +431,10 @@ export default function HomePage() {
         <div style={{ viewTransitionName: 'date-stage' }} className="space-y-4 sm:space-y-5">
           <div key={`bento-${activeDate}`} className={`grid grid-cols-1 xl:grid-cols-12 gap-4 sm:gap-5 xl:items-stretch ${dateSlideClass}`}>
             <StaggerItem className="xl:col-span-5 flex">
-              <MacroBentoGrid summary={summary} weeklyDays={weeklyDays} onSelectDate={(iso) => navigateDate(iso)} className="w-full" />
+              <MacroBentoGrid summary={summary} weeklyDays={weeklyDays} energyUnit={energyUnit} onSelectDate={(iso) => navigateDate(iso)} className="w-full" />
             </StaggerItem>
             <StaggerItem className="xl:col-span-7">
-              <HabitsAnalyticsGrid summary={summary} weeklyDays={weeklyDays} thirtyDayDots={thirtyDayDots} onSelectDate={(iso) => navigateDate(iso)} />
+              <HabitsAnalyticsGrid summary={summary} weeklyDays={weeklyDays} thirtyDayDots={thirtyDayDots} energyUnit={energyUnit} onSelectDate={(iso) => navigateDate(iso)} />
             </StaggerItem>
           </div>
 
@@ -451,7 +453,7 @@ export default function HomePage() {
                     <span className="min-w-0 flex-1">
                       <span className="block text-xs sm:text-sm font-semibold text-foreground truncate">AI Meal Ideas</span>
                       <span className="block text-[11px] text-muted-foreground truncate tabular-nums">
-                        {summary.calories.remaining > 0 ? `${Math.round(summary.calories.remaining).toLocaleString('en-US')} kcal left` : 'Fill remaining macros'}
+                        {summary.calories.remaining > 0 ? `${formatEnergy(summary.calories.remaining, energyUnit)} left` : 'Fill remaining macros'}
                       </span>
                     </span>
                   </button>
@@ -461,7 +463,7 @@ export default function HomePage() {
                   <Link
                     href="/trends"
                     onClick={() => triggerHaptic(8)}
-                    title={rolling7d.rolling7dSummary.loggedDays > 0 ? `7D avg ${Math.round(rolling7d.avgCalories).toLocaleString('en-US')} kcal — Open Trends` : 'Open Trends'}
+                    title={rolling7d.rolling7dSummary.loggedDays > 0 ? `7D avg ${formatEnergy(rolling7d.avgCalories, energyUnit)} — Open Trends` : 'Open Trends'}
                     className="touch-target tactile-press flex items-center gap-3 min-w-0 flex-1"
                   >
                     <span className="w-9 h-9 rounded-lg bg-[var(--macro-fiber)]/15 text-[var(--macro-fiber)] flex items-center justify-center shrink-0">
@@ -482,7 +484,7 @@ export default function HomePage() {
                     {isLocalOnly && rolling7d.rolling7dSummary.loggedDays > 0 && (
                       <span className="hidden sm:flex flex-col items-end text-right tabular-nums shrink-0 pr-2 border-r border-border">
                         <span className="text-xs font-semibold text-foreground whitespace-nowrap">
-                          {Math.round(rolling7d.avgCalories).toLocaleString('en-US')} kcal/d
+                          {convertEnergyValue(rolling7d.avgCalories, energyUnit).toLocaleString('en-US')} {energyLabel}/d
                         </span>
                         <span className="text-[11px] text-muted-foreground whitespace-nowrap">
                           7D avg ({rolling7d.rolling7dSummary.loggedDays}/7)

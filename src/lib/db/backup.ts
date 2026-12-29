@@ -80,7 +80,8 @@ export const UserGoalsSchema = z.object({
   trainingDayCyclingEnabled: z.boolean().optional(),
   trainingDayTargets: DailyMacroTargetsSchema.optional(),
   weightUnit: z.enum(['kg', 'lb']).optional(),
-  unitSystem: z.enum(['metric', 'imperial']).optional(), onboardingCompletedAt: z.number().optional(),
+  unitSystem: z.enum(['metric', 'imperial']).optional(),
+  energyUnit: z.enum(['kcal', 'kJ']).optional(), onboardingCompletedAt: z.number().optional(),
   onboardingDismissedAt: z.number().optional(), lastCheckInAt: z.number().optional(),
   lastCheckInDismissedAt: z.number().optional(), profile: UserProfileSchema.optional(), updatedAt: z.number(),
 });
