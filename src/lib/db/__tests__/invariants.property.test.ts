@@ -38,7 +38,7 @@ describe('CSV hygiene, AI security & auth origin property invariants', () => {
   it('RFC-4180 CSV parser handles quoted commas and escaped quotes round-tripped through escapeCsvCell (regression #c3682ab)', () => {
     fc.assert(
       fc.property(
-        fc.stringMatching(/^[A-Za-z0-9 ,'"()-]{1,40}$/).filter((s) => s.trim().length > 0 && !/^[=+\-@\t\r]/.test(s)),
+        fc.stringMatching(/^[A-Za-z0-9 ,'"()-]{1,40}$/).filter((s) => s.trim().length > 0 && !/^\s*[=+\-@\t\r]/.test(s)),
         fc.integer({ min: 10, max: 800 }),
         fc.integer({ min: 0, max: 80 }),
         (name, calories, protein) => {

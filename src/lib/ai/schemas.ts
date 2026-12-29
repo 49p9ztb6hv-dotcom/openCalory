@@ -31,9 +31,6 @@ function coerceFiniteNumberInput(val: unknown): unknown {
   return val;
 }
 
-const positiveNumber = z.preprocess(coerceFiniteNumberInput, z.number().finite().positive());
-const nonNegativeNumber = z.preprocess(coerceFiniteNumberInput, z.number().finite().nonnegative());
-
 const boundedPositive = (max: number) =>
   z.preprocess(coerceFiniteNumberInput, z.number().finite().positive().max(max));
 const boundedNonNegative = (max: number) =>

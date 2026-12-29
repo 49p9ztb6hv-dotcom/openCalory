@@ -24,12 +24,15 @@ export default function GlobalError({
             >
               Reload App
             </button>
-            <a
-              href="/?reset-sw=1"
+            <button
+              type="button"
+              onClick={() => {
+                window.location.assign('/?reset-sw=1');
+              }}
               className="inline-flex items-center h-9 px-4 rounded-lg border border-[#27272a] text-xs font-semibold text-[#f4f4f5]"
             >
               Reset Offline Cache
-            </a>
+            </button>
           </div>
         </main>
       </body>

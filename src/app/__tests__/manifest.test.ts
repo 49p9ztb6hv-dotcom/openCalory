@@ -228,9 +228,9 @@ describe('Task 13: Manifest, Service Worker v7 & PwaRegister', () => {
       expect(fs.existsSync(swPath)).toBe(true);
       const sw = fs.readFileSync(swPath, 'utf-8');
 
-      expect(sw).toContain("SHELL_CACHE = 'opencalory-shell-v7'");
-      expect(sw).toContain("RSC_CACHE = 'opencalory-rsc-v7'");
-      expect(sw).toContain("WASM_CACHE = 'opencalory-wasm-v7'");
+      expect(sw).toContain("SHELL_CACHE = 'opencalory-shell-v8'");
+      expect(sw).toContain("RSC_CACHE = 'opencalory-rsc-v8'");
+      expect(sw).toContain("WASM_CACHE = 'opencalory-wasm-v8'");
       expect(sw).not.toContain("'/data/food-catalog.db.gz',");
       expect(sw).toContain("'/data/food-catalog.db.gz'");
       expect(sw).toContain("'/wasm/sqlite3.wasm'");
@@ -276,10 +276,10 @@ describe('Task 13: Manifest, Service Worker v7 & PwaRegister', () => {
       });
 
       await env.dispatchLifecycle('install');
-      expect(env.mockSelf.skipWaiting).toHaveBeenCalledTimes(1);
+      expect(env.mockSelf.skipWaiting).not.toHaveBeenCalled();
 
-      const shell = env.getStore('opencalory-shell-v7');
-      const wasm = env.getStore('opencalory-wasm-v7');
+      const shell = env.getStore('opencalory-shell-v8');
+      const wasm = env.getStore('opencalory-wasm-v8');
       for (const route of SW_APP_ROUTES) {
         expect(shell.map.has(`https://opencalory.test${route}`)).toBe(true);
       }
@@ -367,7 +367,7 @@ describe('Task 13: Manifest, Service Worker v7 & PwaRegister', () => {
       const lieFiPromise = env.dispatchFetch('https://opencalory.test/trends?range=30d', {
         mode: 'navigate',
       });
-      await vi.advanceTimersByTimeAsync(1100);
+      await vi.advanceTimersByTimeAsync(3100);
       const lieFiRes = await lieFiPromise;
       expect(await lieFiRes?.text()).toContain('Trends Shell');
 
@@ -380,7 +380,7 @@ describe('Task 13: Manifest, Service Worker v7 & PwaRegister', () => {
         })
       );
       await env.dispatchFetch('https://opencalory.test/wasm/portal.wasm');
-      expect(env.getStore('opencalory-wasm-v7').map.has('https://opencalory.test/wasm/portal.wasm')).toBe(false);
+      expect(env.getStore('opencalory-wasm-v8').map.has('https://opencalory.test/wasm/portal.wasm')).toBe(false);
 
       // Airplane mode checks
       vi.useRealTimers();

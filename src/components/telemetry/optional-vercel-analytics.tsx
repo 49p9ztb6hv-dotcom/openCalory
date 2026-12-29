@@ -3,7 +3,7 @@
 import React from 'react';
 import { Analytics } from '@vercel/analytics/next';
 import { SpeedInsights } from '@vercel/speed-insights/next';
-import { useLocalOnlyMode } from '@/lib/config/local-only';
+import { useLocalOnlyConfig } from '@/lib/config/local-only';
 
 function isAnalyticsEnvEnabled(): boolean {
   const raw = process.env.NEXT_PUBLIC_ENABLE_VERCEL_ANALYTICS?.trim().toLowerCase();
@@ -16,7 +16,7 @@ function isAnalyticsEnvEnabled(): boolean {
  * NEXT_PUBLIC_ENABLE_VERCEL_ANALYTICS=true AND Local-Only Mode is inactive.
  */
 export function OptionalVercelAnalytics() {
-  const { isLocalOnly } = useLocalOnlyMode();
+  const { isLocalOnly } = useLocalOnlyConfig();
   if (!isAnalyticsEnvEnabled() || isLocalOnly) {
     return null;
   }

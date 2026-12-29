@@ -198,13 +198,13 @@ async function loadServiceWorkerHarness(initialCaches: Record<string, Record<str
   return { store, cachedUrls, fetchMock, dispatchLifecycle, dispatchFetch };
 }
 
-describe('public/sw.js (opencalory-v7)', () => {
+describe('public/sw.js (opencalory-v8)', () => {
   it('precaches /wasm/sqlite3.wasm, /wasm/fts-ranker.wasm, /wasm/catalog-worker.js, and static chunks while excluding the 21MB /data/food-catalog.db.gz archive', async () => {
     const harness = await loadServiceWorkerHarness();
     await harness.dispatchLifecycle('install');
 
-    expect(harness.store.has('opencalory-shell-v7')).toBe(true);
-    expect(harness.store.has('opencalory-wasm-v7')).toBe(true);
+    expect(harness.store.has('opencalory-shell-v8')).toBe(true);
+    expect(harness.store.has('opencalory-wasm-v8')).toBe(true);
     expect(harness.cachedUrls).toContain('/wasm/sqlite3.wasm');
     expect(harness.cachedUrls).toContain('/wasm/fts-ranker.wasm');
     expect(harness.cachedUrls).toContain('/wasm/catalog-worker.js');
@@ -212,7 +212,7 @@ describe('public/sw.js (opencalory-v7)', () => {
     expect(harness.cachedUrls).not.toContain('/data/food-catalog.db.gz');
   });
 
-  it('evicts legacy opencalory-v4, v5, and v6 caches on activate while keeping v7 caches (Review Focus #5)', async () => {
+  it('evicts legacy opencalory-v4..v7 caches on activate while keeping v8 caches (Review Focus #5)', async () => {
     const harness = await loadServiceWorkerHarness({
       'opencalory-v4': {
         'https://opencalory.app/data/food-catalog.db.gz': makeMockResponse('stale-21mb'),
@@ -224,9 +224,12 @@ describe('public/sw.js (opencalory-v7)', () => {
         'https://opencalory.app/wasm/sqlite3.wasm': makeMockResponse('old-v6-wasm'),
       },
       'opencalory-shell-v7': {
+        'https://opencalory.app/': makeMockResponse('old-v7-shell'),
+      },
+      'opencalory-shell-v8': {
         'https://opencalory.app/': makeMockResponse('shell'),
       },
-      'opencalory-wasm-v7': {
+      'opencalory-wasm-v8': {
         'https://opencalory.app/wasm/sqlite3.wasm': makeMockResponse('wasm-bytes'),
       },
     });
@@ -236,8 +239,9 @@ describe('public/sw.js (opencalory-v7)', () => {
     expect(harness.store.has('opencalory-v4')).toBe(false);
     expect(harness.store.has('opencalory-v5')).toBe(false);
     expect(harness.store.has('opencalory-v6')).toBe(false);
-    expect(harness.store.has('opencalory-shell-v7')).toBe(true);
-    expect(harness.store.has('opencalory-wasm-v7')).toBe(true);
+    expect(harness.store.has('opencalory-shell-v7')).toBe(false);
+    expect(harness.store.has('opencalory-shell-v8')).toBe(true);
+    expect(harness.store.has('opencalory-wasm-v8')).toBe(true);
   });
 
   it('routes /api/* and /data/food-catalog.db.gz?v=... Network-only without caching in Cache Storage', async () => {
@@ -250,8 +254,8 @@ describe('public/sw.js (opencalory-v7)', () => {
     const apiRes = await harness.dispatchFetch('/api/foods/manifest');
     expect(apiRes?.body).toBe('network:https://opencalory.app/api/foods/manifest');
 
-    const shell = harness.store.get('opencalory-shell-v7')!;
-    const wasm = harness.store.get('opencalory-wasm-v7')!;
+    const shell = harness.store.get('opencalory-shell-v8')!;
+    const wasm = harness.store.get('opencalory-wasm-v8')!;
     expect(shell.has('https://opencalory.app/data/food-catalog.db.gz?v=56e02788ae3c')).toBe(false);
     expect(shell.has('https://opencalory.app/api/foods/manifest')).toBe(false);
     expect(wasm.has('https://opencalory.app/data/food-catalog.db.gz?v=56e02788ae3c')).toBe(false);
