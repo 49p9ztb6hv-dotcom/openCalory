@@ -2,15 +2,17 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 
-const SW_APP_ROUTES = ['/', '/log', '/trends', '/recipes', '/settings'];
+const SW_APP_ROUTES = ['/', '/log', '/trends', '/recipes', '/settings', '/offline'];
 const SW_BASE_CORE_ASSETS = [
   '/manifest.webmanifest',
   '/icons/icon-192.png',
   '/icons/icon-512.png',
+  '/icons/icon-192-maskable.png',
+  '/icons/icon-512-maskable.png',
+  '/icons/apple-touch-icon.png',
   '/data/catalog-manifest.json',
   '/wasm/sqlite3.wasm',
   '/wasm/fts-ranker.wasm',
-  '/wasm/catalog-worker.js',
 ];
 
 const ALLOWED_STATIC_EXT = /\.(js|mjs|css|woff2|woff|ttf|otf|svg|png|webp|ico)$/i;
@@ -64,10 +66,12 @@ function main() {
     workerHash = null;
   }
 
-  const coreAssets = [...SW_BASE_CORE_ASSETS];
-  if (workerHash) {
-    coreAssets.push(`/wasm/catalog-worker.js?v=${workerHash}`);
-  }
+  const coreAssets = Array.from(
+    new Set([
+      ...SW_BASE_CORE_ASSETS,
+      workerHash ? `/wasm/catalog-worker.js?v=${workerHash}` : '/wasm/catalog-worker.js',
+    ])
+  );
 
   let nextBuildId = 'dev';
   try {

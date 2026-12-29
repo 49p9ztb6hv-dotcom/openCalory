@@ -22,6 +22,7 @@ import {
   useCanPromptPwaInstall,
   type OfflineReadinessSnapshot,
 } from '@/lib/pwa/offline-readiness';
+import { unregisterAndPurgeServiceWorker } from '@/lib/pwa/sw-recovery';
 
 function formatBytesMb(bytes: number | null): string | null {
   if (bytes === null || !Number.isFinite(bytes) || bytes < 0) return null;
@@ -88,6 +89,21 @@ export function OfflineVaultCard({ className }: { className?: string }) {
     const outcome = await promptPwaInstall();
     if (outcome === 'accepted') {
       setProgress('openCalory installed for standalone offline use.');
+    }
+  }
+
+  async function handleResetOfflineCache() {
+    setVerifying(true);
+    setProgress('Resetting offline cache and Service Worker…');
+    try {
+      const res = await unregisterAndPurgeServiceWorker();
+      setProgress(
+        `Cleared ${res.deletedCaches} offline cache(s) and unregistered ${res.unregistered} Service Worker(s). Reloading…`
+      );
+      window.location.reload();
+    } catch {
+      setProgress('Failed to reset offline cache.');
+      setVerifying(false);
     }
   }
 
@@ -209,6 +225,15 @@ export function OfflineVaultCard({ className }: { className?: string }) {
               <span>Install App</span>
             </button>
           )}
+
+          <button
+            type="button"
+            disabled={verifying}
+            onClick={() => void handleResetOfflineCache()}
+            className="touch-target inline-flex items-center gap-2 rounded-lg border border-border h-9 px-3 text-xs font-medium text-muted-foreground hover:text-foreground disabled:opacity-50 cursor-pointer"
+          >
+            <span>Reset Offline Cache</span>
+          </button>
         </div>
 
         {progress && <p className="text-xs text-muted-foreground">{progress}</p>}

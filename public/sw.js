@@ -1,16 +1,16 @@
-// openCalory Resilient Offline-First PWA Service Worker v7
+// openCalory Resilient Offline-First PWA Service Worker v8
 // Zero-dependency, Next.js 16 Turbopack compatible, OPFS-safe, Lie-Fi & Captive-Portal hardened
-const SHELL_CACHE = 'opencalory-shell-v7';
-const RSC_CACHE = 'opencalory-rsc-v7';
-const WASM_CACHE = 'opencalory-wasm-v7';
+const SHELL_CACHE = 'opencalory-shell-v8';
+const RSC_CACHE = 'opencalory-rsc-v8';
+const WASM_CACHE = 'opencalory-wasm-v8';
 const ACTIVE_CACHES = [SHELL_CACHE, RSC_CACHE, WASM_CACHE];
 
 const MANIFEST_URL = '/sw-manifest.json';
 const FALLBACK_MANIFEST_URL = '/sw-precache-manifest.json';
 const META_KEY_PATH = '/__opencalory_offline_meta';
 
-const NAV_NETWORK_TIMEOUT_MS = 1000;
-const RSC_NETWORK_TIMEOUT_MS = 1000;
+const NAV_NETWORK_TIMEOUT_MS = 3000;
+const RSC_NETWORK_TIMEOUT_MS = 3000;
 const MANIFEST_TIMEOUT_MS = 3000;
 const WARM_CONCURRENCY = 6;
 
@@ -20,12 +20,16 @@ const PRECACHE_ROUTES = [
   '/trends',
   '/recipes',
   '/settings',
+  '/offline',
 ];
 
 const CORE_ASSETS = [
   '/manifest.webmanifest',
   '/icons/icon-192.png',
   '/icons/icon-512.png',
+  '/icons/icon-192-maskable.png',
+  '/icons/icon-512-maskable.png',
+  '/icons/apple-touch-icon.png',
   '/data/catalog-manifest.json',
   '/wasm/sqlite3.wasm',
   '/wasm/fts-ranker.wasm',
@@ -137,19 +141,28 @@ function fetchWithTimeout(input, init, timeoutMs) {
     return init ? fetch(input, init) : fetch(input);
   }
   let timerId = null;
-  const isStringInput = typeof input === 'string';
   const controller =
-    isStringInput && typeof AbortController !== 'undefined' ? new AbortController() : null;
+    typeof AbortController !== 'undefined' ? new AbortController() : null;
   const fetchInit = controller
     ? Object.assign({}, init || {}, { signal: controller.signal })
     : init;
 
-  const networkPromise = (fetchInit ? fetch(input, fetchInit) : fetch(input)).finally(() => {
-    if (timerId !== null) {
-      clearTimeout(timerId);
-      timerId = null;
-    }
-  });
+  let networkPromise;
+  try {
+    networkPromise = (fetchInit ? fetch(input, fetchInit) : fetch(input)).finally(() => {
+      if (timerId !== null) {
+        clearTimeout(timerId);
+        timerId = null;
+      }
+    });
+  } catch {
+    networkPromise = fetch(input).finally(() => {
+      if (timerId !== null) {
+        clearTimeout(timerId);
+        timerId = null;
+      }
+    });
+  }
 
   const timeoutPromise = new Promise((_, reject) => {
     timerId = setTimeout(() => {
@@ -562,13 +575,10 @@ async function warmOfflineCache(options) {
   return run;
 }
 
-// Install: precache full app shell, all routes, WASM/worker assets, and Next.js static bundles, then activate
+// Install: precache full app shell, all routes, WASM/worker assets, and Next.js static bundles.
+// Wait for explicit SKIP_WAITING message on updates so active sessions are never abruptly interrupted.
 self.addEventListener('install', (event) => {
-  event.waitUntil(
-    warmOfflineCache({ force: false })
-      .catch(() => undefined)
-      .then(() => self.skipWaiting())
-  );
+  event.waitUntil(warmOfflineCache({ force: false }).catch(() => undefined));
 });
 
 // Activate: remove legacy/obsolete caches (including opencalory-v4..v6) and claim active clients
@@ -734,9 +744,11 @@ self.addEventListener('fetch', (event) => {
           }
           return exactHit;
         }
+        const offlineUrl = toAbsoluteUrl('/offline');
         const serveFallback = () =>
           cache
             .match(event.request)
+            .then((hit) => hit || cache.match(offlineUrl))
             .then((hit) => hit || cache.match(rootUrl))
             .then((hit) => hit || Response.error());
 

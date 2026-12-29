@@ -1,9 +1,15 @@
 'use client';
 
-import React, { useEffect, useState, useSyncExternalStore } from 'react';
-import { Download, Share, X } from 'lucide-react';
+import React, { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { Download, RefreshCw, Share, X } from 'lucide-react';
 import { db } from '@/lib/db/opencalory-db';
 import { exportBackupJson } from '@/lib/db/backup';
+import {
+  getCatalogSyncState,
+  subscribeCatalogSync,
+  type CatalogSyncState,
+} from '@/lib/foods/client-catalog';
+import { unregisterAndPurgeServiceWorker } from '@/lib/pwa/sw-recovery';
 import {
   handleSwBroadcastStatus,
   initInstallPromptListener,
@@ -135,6 +141,13 @@ export function PwaRegister() {
     () => false
   );
   const [iosHasExistingLocalData, setIosHasExistingLocalData] = useState(false);
+  const [waitingWorker, setWaitingWorker] = useState<ServiceWorker | null>(null);
+  const [catalogState, setCatalogState] = useState<CatalogSyncState>(() => getCatalogSyncState());
+  const reloadOnControllerRef = useRef(false);
+
+  useEffect(() => {
+    return subscribeCatalogSync(setCatalogState);
+  }, []);
 
   useEffect(() => {
     if (!showIosNudge) return;
@@ -169,6 +182,21 @@ export function PwaRegister() {
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
+
+    // Emergency SW kill-switch via ?reset-sw=1
+    try {
+      const url = new URL(window.location.href);
+      if (url.searchParams.get('reset-sw') === '1') {
+        url.searchParams.delete('reset-sw');
+        void unregisterAndPurgeServiceWorker().finally(() => {
+          window.location.replace(url.toString());
+        });
+        return;
+      }
+    } catch {
+      // ignore URL parsing errors
+    }
+
     const cleanupInstallPrompt = initInstallPromptListener();
 
     // Protect IndexedDB + OPFS + Cache Storage from browser eviction
@@ -213,6 +241,11 @@ export function PwaRegister() {
     };
 
     const onControllerChange = () => {
+      if (reloadOnControllerRef.current) {
+        reloadOnControllerRef.current = false;
+        window.location.reload();
+        return;
+      }
       triggerWarm();
     };
 
@@ -230,6 +263,22 @@ export function PwaRegister() {
       .then((reg) => {
         if (cancelled) return;
         registrationRef = reg;
+        if (reg.waiting && navigator.serviceWorker.controller) {
+          setWaitingWorker(reg.waiting);
+        }
+        reg.addEventListener?.('updatefound', () => {
+          const installing = reg.installing;
+          if (!installing) return;
+          installing.addEventListener('statechange', () => {
+            if (
+              installing.state === 'installed' &&
+              navigator.serviceWorker.controller &&
+              !cancelled
+            ) {
+              setWaitingWorker(reg.waiting ?? installing);
+            }
+          });
+        });
         void reg?.update?.().catch(() => undefined);
         triggerWarm();
       })
@@ -258,12 +307,51 @@ export function PwaRegister() {
     notifyIosNudgeListeners();
   };
 
-  if (!isOffline && !showIosNudge) {
+  const applyPendingSwUpdate = () => {
+    if (!waitingWorker) return;
+    reloadOnControllerRef.current = true;
+    waitingWorker.postMessage({ type: 'SKIP_WAITING' });
+    setWaitingWorker(null);
+  };
+
+  if (!isOffline && !showIosNudge && !waitingWorker) {
     return null;
   }
 
+  const offlineCatalogSummary =
+    catalogState.status === 'ready'
+      ? `${typeof catalogState.foodCount === 'number' && catalogState.foodCount > 0 ? catalogState.foodCount.toLocaleString() : '130k'} offline catalog active`
+      : 'Local storage & 2,500 staples active';
+
   return (
     <div className="side-rail-overlay side-rail-toast-region fixed top-[calc(env(safe-area-inset-top,0px)+0.5rem)] lg:top-16 inset-x-0 lg:left-[232px] z-50 flex flex-col items-center gap-2 px-4 pointer-events-none">
+      {waitingWorker && (
+        <aside
+          role="status"
+          aria-live="polite"
+          data-testid="sw-update-toast"
+          className="surface-floating-bar pointer-events-auto px-3.5 py-2 rounded-xl border border-border text-xs text-foreground flex items-center gap-3 shadow-sm"
+        >
+          <span>New version of openCalory is ready.</span>
+          <button
+            type="button"
+            onClick={applyPendingSwUpdate}
+            className="inline-flex items-center gap-1 h-7 px-2.5 rounded-lg bg-foreground text-background font-semibold text-[11px]"
+          >
+            <RefreshCw className="w-3 h-3" aria-hidden="true" />
+            <span>Reload</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setWaitingWorker(null)}
+            aria-label="Dismiss update notification"
+            className="p-1 text-muted-foreground hover:text-foreground"
+          >
+            <X className="w-3.5 h-3.5" aria-hidden="true" />
+          </button>
+        </aside>
+      )}
+
       {isOffline && (
         <aside
           role="status"
@@ -272,7 +360,7 @@ export function PwaRegister() {
           className="px-3 py-1.5 rounded-lg surface-floating-bar text-foreground text-xs font-medium border border-border flex items-center gap-2 select-none whitespace-nowrap"
         >
           <span className="w-1.5 h-1.5 rounded-full bg-[var(--macro-fat)] animate-pulse" aria-hidden="true" />
-          <span>Offline Mode — Local storage &amp; 2,500 staples active</span>
+          <span>Offline Mode — {offlineCatalogSummary}</span>
         </aside>
       )}
 
