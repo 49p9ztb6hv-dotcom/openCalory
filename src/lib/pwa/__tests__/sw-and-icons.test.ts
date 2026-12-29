@@ -41,8 +41,13 @@ describe('Task 12: PWA manifest, icon stack, /offline route, and SW v8 invariant
     expect(m512).toEqual({ width: 512, height: 512, colorType: 2 });
 
     expect(fs.existsSync(path.join(root, 'public/favicon.ico'))).toBe(true);
-    expect(fs.existsSync(path.join(root, 'public/screenshots/desktop-home.png'))).toBe(true);
-    expect(fs.existsSync(path.join(root, 'public/screenshots/mobile-home.png'))).toBe(true);
+    const desktopShot = readPngHeader(path.join(root, 'public/screenshots/desktop-home.png'));
+    const mobileShot = readPngHeader(path.join(root, 'public/screenshots/mobile-home.png'));
+    const m = manifest();
+    const wide = m.screenshots?.find((s) => s.src === '/screenshots/desktop-home.png');
+    const narrow = m.screenshots?.find((s) => s.src === '/screenshots/mobile-home.png');
+    expect(wide?.sizes).toBe(`${desktopShot.width}x${desktopShot.height}`);
+    expect(narrow?.sizes).toBe(`${mobileShot.width}x${mobileShot.height}`);
   });
 
   it('public/sw.js uses v8 caches, aborts Request inputs, precaches /offline, and gates skipWaiting behind SKIP_WAITING message', () => {

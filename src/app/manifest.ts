@@ -43,14 +43,14 @@ export default function manifest(): MetadataRoute.Manifest {
     screenshots: [
       {
         src: '/screenshots/desktop-home.png',
-        sizes: '1280x800',
+        sizes: '2160x1350',
         type: 'image/png',
         form_factor: 'wide',
         label: 'openCalory Desktop Dashboard',
       },
       {
         src: '/screenshots/mobile-home.png',
-        sizes: '390x844',
+        sizes: '780x1688',
         type: 'image/png',
         form_factor: 'narrow',
         label: 'openCalory Mobile Dashboard',
