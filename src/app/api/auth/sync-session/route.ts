@@ -12,7 +12,7 @@ import {
 import { shouldUseSecureCookie } from '@/lib/auth/request-origin';
 import { requireJsonMutationGuards } from '@/lib/auth/request-guards';
 import { requireRateLimit } from '@/lib/security/rate-limit';
-import { runDiagnosedRoute } from '@/lib/server-diagnostics';
+import { recordSecurityAuditEvent, runDiagnosedRoute } from '@/lib/server-diagnostics';
 
 export const dynamic = 'force-dynamic';
 
@@ -86,6 +86,7 @@ async function handlePost(request: Request) {
 
   const { passphrase } = body as { passphrase?: unknown };
   if (typeof passphrase !== 'string' || !verifyPassphrase(passphrase)) {
+    recordSecurityAuditEvent('auth_failure', { status: 401, outcome: 'credentials' });
     return NextResponse.json(
       {
         ok: false,
@@ -97,6 +98,7 @@ async function handlePost(request: Request) {
     );
   }
 
+  recordSecurityAuditEvent('auth_success', { status: 200, outcome: 'ok' });
   const token = createSyncSessionToken();
   const response = NextResponse.json(
     { ok: true, authRequired: true, authenticated: true },

@@ -3,10 +3,20 @@ import { normalizeBarcode } from '@/lib/foods/dedup';
 import { lookupBarcodeLiveProviders } from '@/lib/foods/live-providers';
 import { lookupServerCatalogBarcode } from '@/lib/foods/server-catalog';
 import { requireRateLimit } from '@/lib/security/rate-limit';
+import { runDiagnosedRoute } from '@/lib/server-diagnostics';
 
 export const runtime = 'nodejs';
 
 export async function GET(
+  request: NextRequest,
+  context: { params: Promise<{ code: string }> | { code: string } }
+): Promise<NextResponse> {
+  return runDiagnosedRoute('food_lookup', () => handleGet(request, context), {
+    signal: request.signal,
+  });
+}
+
+async function handleGet(
   request: NextRequest,
   context: { params: Promise<{ code: string }> | { code: string } }
 ): Promise<NextResponse> {

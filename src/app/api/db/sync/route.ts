@@ -13,7 +13,7 @@ import { NO_STORE_HEADERS, requireSyncAuth } from '@/lib/auth/sync-auth';
 import { requireJsonMutationGuards } from '@/lib/auth/request-guards';
 import { safeErrorResponse } from '@/lib/security/safe-error';
 import { requireNotServerLocalOnly } from '@/lib/config/server-local-only';
-import { runDiagnosedRoute } from '@/lib/server-diagnostics';
+import { recordSecurityAuditEvent, runDiagnosedRoute } from '@/lib/server-diagnostics';
 
 export const dynamic = 'force-dynamic';
 
@@ -186,6 +186,7 @@ async function handlePost(request: Request) {
 
     if (body?.action === 'sync') {
       const mode = body.mode === 'replace' ? 'replace' : 'merge';
+      if (mode === 'replace') recordSecurityAuditEvent('sync_replace', { status: 200 });
       const tables = body.tables ?? {};
       const result = await syncCentralTables(tables, mode);
       const status = getServerDbStatus();

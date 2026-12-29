@@ -13,6 +13,7 @@ import { OfflineVaultCard } from "@/components/settings/offline-vault-card";
 import { AppleHealthShortcutCard } from "@/components/settings/apple-health-shortcut-card";
 import { SuiteBridgePanel } from "@/components/settings/suite-bridge-panel";
 import { LocalOnlyCard } from "@/components/settings/local-only-card";
+import { DiagnosticsFooter } from "@/components/settings/diagnostics-footer";
 import { useLocalOnlyConfig } from "@/lib/config/local-only";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import {
@@ -144,6 +145,8 @@ export default function SettingsPage() {
                 </span>
               </div>
             </div>
+
+            <DiagnosticsFooter />
           </StaggerItem>
 
           <ScrollReveal

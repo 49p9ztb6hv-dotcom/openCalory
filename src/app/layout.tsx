@@ -10,6 +10,7 @@ import { RuntimeConfigProvider } from "@/components/config/runtime-config-provid
 import { MotionRoot } from "@/components/motion/motion-primitives";
 import { RouteDirectionProvider } from "@/components/motion/route-direction-context";
 import { OptionalVercelAnalytics } from "@/components/telemetry/optional-vercel-analytics";
+import { ClientErrorMonitor } from "@/components/telemetry/client-error-monitor";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -76,6 +77,7 @@ export default function RootLayout({
             <MotionRoot>
               <RouteDirectionProvider>
                 <PwaRegister />
+                <ClientErrorMonitor />
                 <StorageHealthBanner />
                 <MidnightRolloverSync />
                 <VisualViewportSync />

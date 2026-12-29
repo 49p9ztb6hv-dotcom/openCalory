@@ -1,17 +1,19 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
+import fsp from 'node:fs/promises';
 import path from 'node:path';
 
 export type DiagnosticOperation =
   | 'ai_health' | 'ai_meal_scan' | 'ai_refine' | 'ai_label_ocr' | 'ai_meal_ideas'
-  | 'sync_read' | 'sync_write' | 'auth_session' | 'food_lookup' | 'weight_export' | 'weight_import' | 'suite_bridge';
+  | 'sync_read' | 'sync_write' | 'auth_session' | 'food_lookup' | 'weight_export' | 'weight_import' | 'suite_bridge' | 'health_check';
 
 export type DiagnosticFailure =
   | 'timeout' | 'cancelled' | 'connection' | 'credentials'
   | 'rate_limit' | 'upstream_error' | 'invalid_response' | 'unexpected';
 
-export type DiagnosticComponent = 'server' | 'api' | 'ai_provider';
+export type DiagnosticComponent = 'server' | 'api' | 'ai_provider' | 'security';
+export type SecurityAuditEvent = 'auth_success' | 'auth_failure' | 'sync_replace' | 'data_wipe';
 
 export interface DiagnosticFields {
   operation?: DiagnosticOperation;
@@ -38,10 +40,10 @@ const MAX_FILE_BYTES = 1048576;
 const MAX_ROTATED_FILES = 3;
 const FILE_MODE = 0o600;
 
-const VALID_COMPONENTS = new Set<DiagnosticComponent>(['server', 'api', 'ai_provider']);
+const VALID_COMPONENTS = new Set<DiagnosticComponent>(['server', 'api', 'ai_provider', 'security']);
 const VALID_OPERATIONS = new Set<DiagnosticOperation>([
   'ai_health', 'ai_meal_scan', 'ai_refine', 'ai_label_ocr', 'ai_meal_ideas',
-  'sync_read', 'sync_write', 'auth_session', 'food_lookup', 'weight_export', 'weight_import', 'suite_bridge',
+  'sync_read', 'sync_write', 'auth_session', 'food_lookup', 'weight_export', 'weight_import', 'suite_bridge', 'health_check',
 ]);
 const VALID_PHASES = new Set<'ping' | 'completion' | 'model_output'>(['ping', 'completion', 'model_output']);
 const VALID_OUTCOMES = new Set<'ok' | DiagnosticFailure>([
@@ -97,9 +99,26 @@ function serializeEntry(
   return `${JSON.stringify(entry)}\n`;
 }
 
+function shouldEmitStdoutJson(component: DiagnosticComponent, important: boolean): boolean {
+  const level = (process.env.LOG_LEVEL ?? '').trim().toLowerCase();
+  if (level === 'silent' || level === 'off' || level === 'none') return false;
+  if (level === 'debug' || level === 'info') return true;
+  if (level === 'warn' || level === 'error') return important || component === 'security';
+  // Default: quiet in test runs unless LOG_LEVEL is explicitly set; emit important/security in prod/dev
+  if (process.env.NODE_ENV === 'test') return false;
+  return important || component === 'security';
+}
+
 function scheduleFlushTimer(): void {
   if (flushTimer !== null) return;
-  flushTimer = setTimeout(() => { flushTimer = null; flushDiagnostics(); }, FLUSH_INTERVAL_MS);
+  flushTimer = setTimeout(() => {
+    flushTimer = null;
+    if (process.env.NODE_ENV === 'test') {
+      flushDiagnostics();
+    } else {
+      void flushDiagnosticsAsync();
+    }
+  }, FLUSH_INTERVAL_MS);
   flushTimer.unref?.();
 }
 
@@ -167,9 +186,23 @@ export function withDiagnosticScope<T>(operation: DiagnosticOperation, fn: () =>
 }
 
 export function logDiagnostic(component: DiagnosticComponent, fields: DiagnosticFields, important = false): void {
-  if (!getLogFilePath()) return;
+  const logFile = getLogFilePath();
+  const emitStdout = shouldEmitStdoutJson(component, important);
+  if (!logFile && !emitStdout) return;
+
   const line = serializeEntry(component, fields, diagnosticStorage.getStore());
   if (!line) return;
+
+  if (emitStdout) {
+    const trimmed = line.trimEnd();
+    if (important) {
+      console.error(trimmed);
+    } else {
+      console.info(trimmed);
+    }
+  }
+
+  if (!logFile) return;
 
   const lineBytes = Buffer.byteLength(line, 'utf8');
   if (!exitHookRegistered) { exitHookRegistered = true; process.once('exit', flushDiagnostics); }
@@ -181,6 +214,57 @@ export function logDiagnostic(component: DiagnosticComponent, fields: Diagnostic
   }
   bufferedLines.push(line);
   bufferedBytes += lineBytes;
+}
+
+export function recordSecurityAuditEvent(
+  event: SecurityAuditEvent,
+  fields: Partial<DiagnosticFields> = {}
+): void {
+  logDiagnostic(
+    'security',
+    {
+      ...fields,
+      event,
+    },
+    event === 'auth_failure' || event === 'data_wipe'
+  );
+}
+
+export async function flushDiagnosticsAsync(): Promise<void> {
+  clearFlushTimer();
+  const logFile = getLogFilePath();
+  if (!logFile) { bufferedLines = []; bufferedBytes = 0; droppedCount = 0; return; }
+  if (bufferedLines.length === 0 && droppedCount === 0) return;
+
+  const linesToWrite = bufferedLines;
+  const overflowDropped = droppedCount;
+  bufferedLines = [];
+  bufferedBytes = 0;
+  droppedCount = 0;
+
+  if (overflowDropped > 0) {
+    const overflowLine = serializeEntry('server', { event: 'buffer_overflow', dropped: overflowDropped });
+    if (overflowLine) linesToWrite.push(overflowLine);
+  }
+  const payload = linesToWrite.join('');
+  if (!payload) return;
+  try {
+    const stat = await fsp.lstat(logFile).catch((err: NodeJS.ErrnoException) =>
+      err?.code === 'ENOENT' ? null : 'error'
+    );
+    if (stat === 'error') return;
+    if (stat !== null) {
+      if (!isRegularFile(stat)) return;
+      if (stat.size > 0 && stat.size + Buffer.byteLength(payload, 'utf8') > MAX_FILE_BYTES) {
+        if (!rotateLogFiles(logFile)) return;
+      }
+    } else {
+      await fsp.mkdir(path.dirname(logFile), { recursive: true });
+    }
+    await fsp.appendFile(logFile, payload, { encoding: 'utf8', mode: FILE_MODE });
+  } catch {
+    /* never crash on read-only serverless filesystems */
+  }
 }
 
 export function flushDiagnostics(): void {

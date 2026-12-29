@@ -1,11 +1,21 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requireRateLimit } from '@/lib/security/rate-limit';
+import { runDiagnosedRoute } from '@/lib/server-diagnostics';
 
 const OFF_BASE_URL = 'https://world.openfoodfacts.org/api/v2/product';
 const OFF_FIELDS =
   'product_name,product_name_en,generic_name,brands,brand_owner,nutriments,product_quantity_unit,serving_quantity_unit,serving_quantity,serving_size';
 
 export async function GET(
+  request: NextRequest,
+  context: { params: Promise<{ barcode: string }> | { barcode: string } }
+): Promise<NextResponse> {
+  return runDiagnosedRoute('food_lookup', () => handleGet(request, context), {
+    signal: request.signal,
+  });
+}
+
+async function handleGet(
   request: NextRequest,
   context: { params: Promise<{ barcode: string }> | { barcode: string } }
 ): Promise<NextResponse> {
@@ -64,7 +74,7 @@ export async function GET(
       return NextResponse.json(data, {
         status: 200,
         headers: {
-          'Cache-Control': 'public, max-age=86400, stale-while-revalidate=3600',
+          'Cache-Control': 'public, max-age=86400',
           Vary: 'Accept-Encoding',
         },
       });
@@ -85,8 +95,8 @@ export async function GET(
       {
         ok: false,
         error: isTimeout
-          ? 'Upstream Open Food Facts request timed out.'
-          : 'Failed to communicate with Open Food Facts API.',
+          ? 'Upstream Open Food Facts request timed out'
+          : 'Failed to communicate with Open Food Facts API',
         code: isTimeout ? 'OFF_TIMEOUT' : 'OFF_NETWORK_ERROR',
       },
       {

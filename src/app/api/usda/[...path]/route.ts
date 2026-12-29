@@ -1,9 +1,19 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requireRateLimit } from '@/lib/security/rate-limit';
+import { runDiagnosedRoute } from '@/lib/server-diagnostics';
 
 const USDA_BASE_URL = 'https://api.nal.usda.gov/fdc/v1';
 
 export async function GET(
+  request: NextRequest,
+  context: { params: Promise<{ path: string[] }> | { path: string[] } }
+): Promise<NextResponse> {
+  return runDiagnosedRoute('food_lookup', () => handleGet(request, context), {
+    signal: request.signal,
+  });
+}
+
+async function handleGet(
   request: NextRequest,
   context: { params: Promise<{ path: string[] }> | { path: string[] } }
 ): Promise<NextResponse> {
