@@ -5,37 +5,21 @@ import {
   Calculator,
   Check,
   Flame,
-  Dumbbell,
-  Wheat,
-  Droplets,
-  Leaf,
   RefreshCw,
-  ChevronDown,
-  CalendarRange,
-  SlidersHorizontal,
   Sparkles,
-  RotateCcw,
 } from 'lucide-react';
 import { db } from '@/lib/db/opencalory-db';
 import { useLoggerStore } from '@/stores/logger-store';
 import {
   calculateMifflinStJeorTargets,
-  DEFAULT_RDA_MICROS,
   ACTIVITY_LEVELS,
-  WEEKDAY_KEYS,
   computeWeeklyScheduleAverage,
   buildCyclingPreset,
 } from '@/lib/nutrition/goals';
 import {
-  RDA_MICRONUTRIENT_METADATA,
-  EXTENDED_NUTRIENT_METADATA,
-  DEFAULT_EXTENDED_TARGETS,
-} from '@/lib/nutrition/daily-summary';
-import {
   KG_TO_LB,
   cmToFeetInches,
   feetInchesToCm,
-  kgToLb,
   lbToKg,
   resolveEnergyUnit,
   resolveUnitSystem,
@@ -45,122 +29,21 @@ import {
 import { SegmentedControl } from '@/components/ui/segmented-control';
 import { triggerHaptic } from '@/lib/motion';
 import type { DailyMacroTargets, UserGoals, UserProfile, WeekdayKey } from '@/types/nutrition';
-
-const GOAL_RATE_PRESETS = [
-  { value: -500, label: '-500' },
-  { value: -250, label: '-250' },
-  { value: 0, label: '0' },
-  { value: 250, label: '+250' },
-  { value: 500, label: '+500' },
-];
-
-const UNIT_SYSTEM_OPTIONS = [
-  {
-    value: 'metric' as const,
-    label: (
-      <span className="inline-flex items-baseline gap-1">
-        <span>Metric</span>
-        <span className="text-[10px] opacity-70 font-normal">kg/cm</span>
-      </span>
-    ),
-  },
-  {
-    value: 'imperial' as const,
-    label: (
-      <span className="inline-flex items-baseline gap-1">
-        <span>Imperial</span>
-        <span className="text-[10px] opacity-70 font-normal">lb/ft</span>
-      </span>
-    ),
-  },
-] as const;
-
-const WEEKDAY_LABELS: Record<WeekdayKey, string> = {
-  mon: 'Mon', tue: 'Tue', wed: 'Wed', thu: 'Thu', fri: 'Fri', sat: 'Sat', sun: 'Sun',
-};
-
-const EXTENDED_BOUND_KEYS = ['saturatedFatG', 'addedSugarG', 'cholesterolMg', 'caffeineMg'] as const;
-
-const SUMMARY_MACRO_CARDS: Array<{
-  key: keyof DailyMacroTargets;
-  label: string;
-  colorCls: string;
-  Icon: React.ComponentType<{ className?: string; 'aria-hidden'?: boolean }>;
-}> = [
-  { key: 'proteinG', label: 'Protein', colorCls: 'text-[var(--macro-protein)]', Icon: Dumbbell },
-  { key: 'fatG', label: 'Fat', colorCls: 'text-[var(--macro-fat)]', Icon: Droplets },
-  { key: 'carbsG', label: 'Carbs', colorCls: 'text-[var(--macro-carbs)]', Icon: Wheat },
-  { key: 'fiberG', label: 'Fiber', colorCls: 'text-[var(--macro-fiber)]', Icon: Leaf },
-];
-
-const CUSTOM_TARGET_FIELDS: Array<{
-  field: keyof DailyMacroTargets;
-  id: string;
-  label: string;
-  min: number;
-  max: number;
-  labelCls: string;
-  wrapCls?: string;
-}> = [
-  { field: 'calories', id: 'custom-calories', label: 'Daily Calories (kcal)', min: 500, max: 10000, labelCls: 'text-muted-foreground', wrapCls: 'col-span-2 sm:col-span-1' },
-  { field: 'proteinG', id: 'custom-protein', label: 'Protein (g)', min: 0, max: 600, labelCls: 'text-[var(--macro-protein)]' },
-  { field: 'carbsG', id: 'custom-carbs', label: 'Carbs (g)', min: 0, max: 1200, labelCls: 'text-[var(--macro-carbs)]' },
-  { field: 'fatG', id: 'custom-fat', label: 'Fat (g)', min: 0, max: 400, labelCls: 'text-[var(--macro-fat)]' },
-  { field: 'fiberG', id: 'custom-fiber', label: 'Fiber (g)', min: 0, max: 150, labelCls: 'text-[var(--macro-fiber)]' },
-];
-
-const CYCLING_PRESETS = [
-  { id: 'even' as const, label: 'Even' },
-  { id: 'weekend_plus_250' as const, label: 'Higher Weekend (+250 Fri/Sat)' },
-  { id: 'training_split' as const, label: 'Training Split' },
-];
-
-const CYCLING_COLUMNS: Array<{ field: keyof DailyMacroTargets; suffix: string; header: string }> = [
-  { field: 'calories', suffix: 'calories', header: 'kcal' },
-  { field: 'proteinG', suffix: 'protein', header: 'P (g)' },
-  { field: 'carbsG', suffix: 'carbs', header: 'C (g)' },
-  { field: 'fatG', suffix: 'fat', header: 'F (g)' },
-  { field: 'fiberG', suffix: 'fiber', header: 'Fib (g)' },
-];
-
-const FIELD_INPUT_CLS =
-  'w-full h-10 px-3 text-base sm:text-sm tabular-nums rounded-lg bg-surface-sub border border-border text-foreground transition-colors';
-const SELECT_CLS =
-  'w-full h-10 px-3 text-base sm:text-sm rounded-lg bg-surface-sub border border-border text-foreground transition-colors';
-const MICRO_INPUT_CLS =
-  'w-full h-9 px-2.5 text-xs tabular-nums rounded-lg bg-surface-sub border border-border text-foreground';
-const DAY_INPUT_CLS =
-  'w-full h-8 px-2 text-xs tabular-nums rounded-md bg-surface-sub border border-border text-foreground';
-
-const formatWeightInput = (weightKg: number, unitSystem: UnitSystem): string =>
-  Number.isFinite(weightKg) && weightKg > 0
-    ? String(Number((unitSystem === 'imperial' ? kgToLb(weightKg) : weightKg).toFixed(1)))
-    : '';
-
-const formatHeightCmInput = (heightCm: number): string =>
-  Number.isFinite(heightCm) && heightCm > 0 ? String(Number(heightCm.toFixed(1))) : '';
-
-const buildDefaultMicroTargets = (): Record<string, number> => ({
-  ...DEFAULT_RDA_MICROS,
-  saturatedFatG: DEFAULT_EXTENDED_TARGETS.saturatedFatG ?? 20,
-  addedSugarG: DEFAULT_EXTENDED_TARGETS.addedSugarG ?? 25,
-  cholesterolMg: DEFAULT_EXTENDED_TARGETS.cholesterolMg ?? 300,
-  caffeineMg: DEFAULT_EXTENDED_TARGETS.caffeineMg ?? 400,
-});
-
-const toDailyMacroTargets = (t: {
-  dailyCalories: number;
-  proteinG: number;
-  carbsG: number;
-  fatG: number;
-  fiberG: number;
-}): DailyMacroTargets => ({
-  calories: t.dailyCalories,
-  proteinG: t.proteinG,
-  carbsG: t.carbsG,
-  fatG: t.fatG,
-  fiberG: t.fiberG,
-});
+import {
+  CUSTOM_TARGET_FIELDS,
+  FIELD_INPUT_CLS,
+  GOAL_RATE_PRESETS,
+  MICRO_INPUT_CLS,
+  SELECT_CLS,
+  SUMMARY_MACRO_CARDS,
+  UNIT_SYSTEM_OPTIONS,
+  buildDefaultMicroTargets,
+  formatHeightCmInput,
+  formatWeightInput,
+  toDailyMacroTargets,
+} from './goals-calculator/calculator-constants';
+import { CyclingSchedulePanel } from './goals-calculator/cycling-schedule-panel';
+import { MicronutrientTargetsPanel } from './goals-calculator/micronutrient-targets-panel';
 
 export function GoalsCalculatorForm() {
   const openOnboarding = useLoggerStore((s) => s.openOnboarding);
@@ -871,179 +754,31 @@ export function GoalsCalculatorForm() {
           </div>
         )}
 
-        <div className="rounded-xl border border-border/50 bg-surface-sub/40 overflow-hidden">
-          <button
-            type="button"
-            aria-expanded={cyclingExpanded}
-            onClick={() => setCyclingExpanded((prev) => !prev)}
-            className="w-full flex items-center justify-between gap-2 px-3.5 py-3 text-left hover:bg-surface-sub/70 transition-colors"
-          >
-            <div className="flex items-center gap-2 min-w-0">
-              <CalendarRange className="w-4 h-4 text-[var(--macro-calories)] shrink-0" aria-hidden="true" />
-              <div>
-                <span className="text-xs font-semibold text-foreground">Weekly Calorie Cycling</span>
-                <span className="block text-[11px] text-muted-foreground tabular-nums">
-                  {weeklyCyclingEnabled
-                    ? `Enabled · 7-day avg ${weeklyAverage.calories.toLocaleString()} kcal`
-                    : 'Optional Mon–Sun daily target schedule'}
-                </span>
-              </div>
-            </div>
-            <ChevronDown
-              className={`w-4 h-4 text-muted-foreground transition-transform duration-150 ${cyclingExpanded ? 'rotate-180 text-foreground' : ''}`}
-              aria-hidden="true"
-            />
-          </button>
+        <CyclingSchedulePanel
+          expanded={cyclingExpanded}
+          onToggleExpanded={() => setCyclingExpanded((prev) => !prev)}
+          weeklyCyclingEnabled={weeklyCyclingEnabled}
+          onToggleCycling={handleToggleCycling}
+          trainingDayCyclingEnabled={trainingDayCyclingEnabled}
+          onToggleTrainingDayCycling={(enabled) => {
+            setTrainingDayCyclingEnabled(enabled);
+            triggerHaptic(6);
+          }}
+          weeklyAverage={weeklyAverage}
+          resolvedWeeklySchedule={resolvedWeeklySchedule}
+          onApplyPreset={handleApplyCyclingPreset}
+          onUpdateDayField={handleUpdateDayField}
+        />
 
-          {cyclingExpanded && (
-            <div className="px-3.5 pb-3.5 pt-2 border-t border-border/40 space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <label className="inline-flex items-center gap-2 text-xs font-medium text-foreground cursor-pointer">
-                  <input
-                    id="goals-weekly-cycling"
-                    type="checkbox"
-                    checked={weeklyCyclingEnabled}
-                    onChange={(e) => handleToggleCycling(e.target.checked)}
-                    className="w-4 h-4 rounded accent-[var(--macro-calories)] cursor-pointer"
-                  />
-                  <span>Enable Weekly Calorie Cycling</span>
-                </label>
-
-                <div className="flex flex-wrap items-center gap-1.5">
-                  {CYCLING_PRESETS.map((p) => (
-                    <button
-                      key={p.id}
-                      type="button"
-                      onClick={() => handleApplyCyclingPreset(p.id)}
-                      className="px-2.5 py-1 rounded-md bg-card border border-border hover:bg-surface-elevated text-[11px] font-medium text-foreground"
-                    >
-                      {p.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <label className="flex items-start gap-2 text-xs text-muted-foreground cursor-pointer pt-1">
-                <input
-                  id="goals-training-day-cycling"
-                  type="checkbox"
-                  checked={trainingDayCyclingEnabled}
-                  onChange={(e) => {
-                    setTrainingDayCyclingEnabled(e.target.checked);
-                    triggerHaptic(6);
-                  }}
-                  className="w-4 h-4 mt-0.5 rounded accent-[var(--macro-calories)] cursor-pointer shrink-0"
-                />
-                <span>
-                  Automatically use Training-Day targets when <strong className="text-foreground">openLyft</strong> logs a workout on that date
-                </span>
-              </label>
-
-              <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-xl bg-card border border-border/40 text-xs tabular-nums">
-                <span className="font-medium text-muted-foreground">Weekly Average</span>
-                <div className="flex flex-wrap items-center gap-2.5 font-semibold">
-                  <span className="text-[var(--macro-calories)]">{weeklyAverage.calories.toLocaleString()} kcal</span>
-                  <span className="text-[var(--macro-protein)]">{weeklyAverage.proteinG}P</span>
-                  <span className="text-[var(--macro-carbs)]">{weeklyAverage.carbsG}C</span>
-                  <span className="text-[var(--macro-fat)]">{weeklyAverage.fatG}F</span>
-                  <span className="text-[var(--macro-fiber)]">{weeklyAverage.fiberG}g fib</span>
-                </div>
-              </div>
-
-              <div className="space-y-1.5">
-                <div className="grid grid-cols-6 gap-1.5 px-1 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
-                  <span>Day</span>
-                  {CYCLING_COLUMNS.map((col) => (
-                    <span key={col.field}>{col.header}</span>
-                  ))}
-                </div>
-                {WEEKDAY_KEYS.map((day) => {
-                  const row = resolvedWeeklySchedule[day];
-                  const label = WEEKDAY_LABELS[day];
-                  return (
-                    <div key={day} className="grid grid-cols-6 gap-1.5 items-center">
-                      <span className="text-xs font-semibold text-foreground px-1">{label}</span>
-                      {CYCLING_COLUMNS.map((col) => (
-                        <input
-                          key={col.field}
-                          type="number"
-                          aria-label={`${label} ${col.suffix}`}
-                          min={0}
-                          value={row[col.field]}
-                          onChange={(e) => handleUpdateDayField(day, col.field, e.target.value)}
-                          className={DAY_INPUT_CLS}
-                        />
-                      ))}
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          )}
-        </div>
-
-        <div className="rounded-xl border border-border/50 bg-surface-sub/40 overflow-hidden">
-          <button
-            type="button"
-            aria-expanded={microsExpanded}
-            onClick={() => setMicrosExpanded((prev) => !prev)}
-            className="w-full flex items-center justify-between gap-2 px-3.5 py-3 text-left hover:bg-surface-sub/70 transition-colors"
-          >
-            <div className="flex items-center gap-2 min-w-0">
-              <SlidersHorizontal className="w-4 h-4 text-[var(--macro-fiber)] shrink-0" aria-hidden="true" />
-              <div>
-                <span className="text-xs font-semibold text-foreground">Custom Micronutrient Targets</span>
-                <span className="block text-[11px] text-muted-foreground">
-                  12 Adult RDAs + 4 extended reference bounds
-                </span>
-              </div>
-            </div>
-            <ChevronDown
-              className={`w-4 h-4 text-muted-foreground transition-transform duration-150 ${microsExpanded ? 'rotate-180 text-foreground' : ''}`}
-              aria-hidden="true"
-            />
-          </button>
-
-          {microsExpanded && (
-            <div className="px-3.5 pb-3.5 pt-2.5 border-t border-border/40 space-y-3.5">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-                  Core Vitamins &amp; Minerals (12 RDAs)
-                </span>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMicroTargets(buildDefaultMicroTargets());
-                    triggerHaptic(8);
-                  }}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-card border border-border hover:bg-surface-elevated text-[11px] font-medium text-foreground"
-                >
-                  <RotateCcw className="w-3 h-3" aria-hidden="true" />
-                  <span>Reset to Adult RDA Defaults</span>
-                </button>
-              </div>
-
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
-                {Object.values(RDA_MICRONUTRIENT_METADATA).map((meta) =>
-                  renderMicroInput(meta.key, meta.name, meta.unit, DEFAULT_RDA_MICROS[meta.key] ?? 0)
-                )}
-              </div>
-
-              <div className="pt-2 border-t border-border/40 space-y-2">
-                <span className="block text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-                  Extended Nutrient Reference Bounds
-                </span>
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-                  {EXTENDED_BOUND_KEYS.map((key) => {
-                    const meta = EXTENDED_NUTRIENT_METADATA[key];
-                    if (!meta) return null;
-                    return renderMicroInput(key, meta.name, meta.unit, DEFAULT_EXTENDED_TARGETS[key] ?? 0);
-                  })}
-                </div>
-              </div>
-            </div>
-          )}
-        </div>
+        <MicronutrientTargetsPanel
+          expanded={microsExpanded}
+          onToggleExpanded={() => setMicrosExpanded((prev) => !prev)}
+          onResetDefaults={() => {
+            setMicroTargets(buildDefaultMicroTargets());
+            triggerHaptic(8);
+          }}
+          renderMicroInput={renderMicroInput}
+        />
 
         <button
           type="submit"
