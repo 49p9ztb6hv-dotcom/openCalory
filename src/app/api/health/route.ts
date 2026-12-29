@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { NO_STORE_HEADERS } from '@/lib/auth/sync-auth';
 import { isServerLocalOnlyEnv } from '@/lib/config/local-only';
+import { validateServerEnv } from '@/lib/config/env';
 import { getLibsqlClient, getServerDbStatus } from '@/lib/db/server-db';
 import pkg from '../../../../package.json';
 
@@ -8,8 +9,23 @@ export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
 
 const PROCESS_STARTED_AT = Date.now();
+let envCheckedOnce = false;
 
 export async function GET() {
+  if (!envCheckedOnce) {
+    envCheckedOnce = true;
+    const envCheck = validateServerEnv();
+    if (!envCheck.ok) {
+      console.warn(
+        JSON.stringify({
+          ts: new Date().toISOString(),
+          level: 'warn',
+          event: 'server_env_validation_warning',
+          warnings: envCheck.warnings,
+        })
+      );
+    }
+  }
   const serverLocalOnly = isServerLocalOnlyEnv();
   const dbStatus = getServerDbStatus();
   let dbOk = true;

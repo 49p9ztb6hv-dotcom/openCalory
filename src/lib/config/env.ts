@@ -28,17 +28,8 @@ function optionalUrl(label: string, allowedProtocols: string[] = ['http:', 'http
     });
 }
 
-const ServerEnvSchema = z.object({
-  NODE_ENV: z.enum(['development', 'production', 'test']).optional(),
-  LOCAL_ONLY: z.string().optional(),
-  SYNC_ACCESS_KEY: z.string().optional(),
-  ALLOW_UNAUTHENTICATED_SELFHOST: z.string().optional(),
-  TURSO_DATABASE_URL: optionalUrl('TURSO_DATABASE_URL', ['libsql:', 'https:', 'http:', 'file:', 'wss:', 'ws:']),
-  TURSO_AUTH_TOKEN: z.string().optional(),
-  AI_BASE_URL: optionalUrl('AI_BASE_URL', ['http:', 'https:']),
-  AI_API_KEY: z.string().optional(),
-  AI_MODEL: z.string().optional(),
-  AI_TIMEOUT_MS: z
+function optionalTimeoutMs(label: string) {
+  return z
     .string()
     .trim()
     .optional()
@@ -49,13 +40,29 @@ const ServerEnvSchema = z.object({
       if (!Number.isFinite(n) || n < 5_000 || n > 3_600_000) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
-          message: 'AI_TIMEOUT_MS must be a number between 5000 and 3600000',
+          message: `${label} must be a number between 5000 and 3600000`,
         });
       }
-    }),
+    });
+}
+
+const ServerEnvSchema = z.object({
+  NODE_ENV: z.enum(['development', 'production', 'test']).optional(),
+  LOCAL_ONLY: z.string().optional(),
+  SYNC_ACCESS_KEY: z.string().optional(),
+  ALLOW_UNAUTHENTICATED_SELFHOST: z.string().optional(),
+  TURSO_DATABASE_URL: optionalUrl('TURSO_DATABASE_URL', ['libsql:', 'https:', 'http:', 'file:', 'wss:', 'ws:']),
+  TURSO_AUTH_TOKEN: z.string().optional(),
+  AI_BASE_URL: optionalUrl('AI_BASE_URL', ['http:', 'https:']),
+  AI_API_KEY: z.string().optional(),
+  AI_MODEL: z.string().optional(),
+  AI_OVERALL_TIMEOUT_MS: optionalTimeoutMs('AI_OVERALL_TIMEOUT_MS'),
+  AI_INACTIVITY_TIMEOUT_MS: optionalTimeoutMs('AI_INACTIVITY_TIMEOUT_MS'),
+  AI_TIMEOUT_MS: optionalTimeoutMs('AI_TIMEOUT_MS'),
   UPSTASH_REDIS_REST_URL: optionalUrl('UPSTASH_REDIS_REST_URL', ['https:', 'http:']),
   UPSTASH_REDIS_REST_TOKEN: z.string().optional(),
   OPENLYFT_BASE_URL: optionalUrl('OPENLYFT_BASE_URL', ['http:', 'https:']),
+  OPENCALORY_PUBLIC_ORIGIN: optionalUrl('OPENCALORY_PUBLIC_ORIGIN', ['http:', 'https:']),
   OPENCALORY_PUBLIC_URL: optionalUrl('OPENCALORY_PUBLIC_URL', ['http:', 'https:']),
   USDA_API_KEY: z.string().optional(),
   LOG_LEVEL: z.enum(['debug', 'info', 'warn', 'error']).optional(),
