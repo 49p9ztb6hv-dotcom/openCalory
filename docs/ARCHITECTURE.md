@@ -55,7 +55,7 @@ flowchart TB
    - Runtime environment flags (`LOCAL_ONLY`, `NEXT_PUBLIC_ENABLE_VERCEL_ANALYTICS`, etc.) are hydrated client-side via `GET /api/config` (`RuntimeConfigProvider`).
 2. **Offline-First Storage & Concurrency:**
    - All user writes hit IndexedDB (`OpenCaloryDB`, schema v4 with indexed `updatedAt` timestamps and creation/update hooks) immediately.
-   - Multi-tab sync calls serialize through `navigator.locks` (`opencalory-cloud-sync`) and propagate updates via Dexie `liveQuery` and `BroadcastChannel('opencalory_sync_events')`.
+   - Multi-tab sync calls serialize through `navigator.locks` (`opencalory_sync_lock`) and propagate updates via Dexie `liveQuery` and `BroadcastChannel('opencalory_sync_events')`.
    - The 130,362-food catalog streams into OPFS once; bundled `/api/foods/catalog` requests issue a `307` redirect to `/data/food-catalog.db.gz` so static CDN/edge serving handles the 20 MB archive while custom `FOOD_CATALOG_DIR` paths stream directly.
 3. **ACID LWW Synchronization:**
    - `POST /api/db/sync` executes interactive libSQL write transactions (`client.transaction('write')`) with row-level last-write-wins (`updatedAt`) reconciliation across all 6 synced tables plus 90-day selective tombstone pruning.
