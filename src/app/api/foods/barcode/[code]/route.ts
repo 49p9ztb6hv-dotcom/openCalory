@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { normalizeBarcode } from '@/lib/foods/dedup';
 import { lookupBarcodeLiveProviders } from '@/lib/foods/live-providers';
 import { lookupServerCatalogBarcode } from '@/lib/foods/server-catalog';
+import { requireRateLimit } from '@/lib/security/rate-limit';
 
 export const runtime = 'nodejs';
 
@@ -9,6 +10,9 @@ export async function GET(
   request: NextRequest,
   context: { params: Promise<{ code: string }> | { code: string } }
 ): Promise<NextResponse> {
+  const rateLimitError = await requireRateLimit(request, 'foodProxy');
+  if (rateLimitError) return rateLimitError;
+
   const resolvedParams =
     context.params instanceof Promise ? await context.params : context.params;
   const rawCode = (resolvedParams?.code ?? '').trim();

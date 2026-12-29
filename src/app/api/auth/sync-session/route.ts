@@ -11,6 +11,7 @@ import {
 } from '@/lib/auth/sync-auth';
 import { shouldUseSecureCookie } from '@/lib/auth/request-origin';
 import { requireJsonMutationGuards } from '@/lib/auth/request-guards';
+import { requireRateLimit } from '@/lib/security/rate-limit';
 import { runDiagnosedRoute } from '@/lib/server-diagnostics';
 
 export const dynamic = 'force-dynamic';
@@ -39,6 +40,9 @@ export async function POST(request: Request) {
 }
 
 async function handlePost(request: Request) {
+  const rateLimitError = await requireRateLimit(request, 'auth');
+  if (rateLimitError) return rateLimitError;
+
   const guardError = requireJsonMutationGuards(request, { requireJsonBody: true });
   if (guardError) return guardError;
 

@@ -4,6 +4,7 @@ import { parseAiJsonResponse, AiMealScanResponseSchema } from '@/lib/ai/schemas'
 import { enrichMealItemsWithStaples } from '@/lib/foods/staples-search';
 import { NO_STORE_HEADERS, requireSyncAuth } from '@/lib/auth/sync-auth';
 import { requireJsonMutationGuards } from '@/lib/auth/request-guards';
+import { requireRateLimit } from '@/lib/security/rate-limit';
 import { requireNotServerLocalOnly } from '@/lib/config/server-local-only';
 import { runDiagnosedRoute } from '@/lib/server-diagnostics';
 import type { Micronutrients } from '@/types/nutrition';
@@ -22,6 +23,9 @@ async function handlePost(request: Request) {
 
   const authError = requireSyncAuth(request);
   if (authError) return authError;
+
+  const rateLimitError = await requireRateLimit(request, 'ai');
+  if (rateLimitError) return rateLimitError;
 
   const guardError = requireJsonMutationGuards(request, {
     allowBearerWithoutOrigin: true,

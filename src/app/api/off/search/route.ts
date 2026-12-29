@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { OffSearchHttpError, searchOffIndexProducts } from '@/lib/foods/live-providers';
+import { requireRateLimit } from '@/lib/security/rate-limit';
 
 const OFF_SEARCH_FIELDS = [
   'code',
@@ -19,6 +20,9 @@ const OFF_SEARCH_FIELDS = [
 const REQUEST_TIMEOUT_MS = 8000;
 
 export async function GET(request: NextRequest) {
+  const rateLimitError = await requireRateLimit(request, 'foodProxy');
+  if (rateLimitError) return rateLimitError;
+
   const { searchParams } = new URL(request.url);
   const query = (searchParams.get('query') ?? searchParams.get('q') ?? '').trim();
 

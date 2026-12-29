@@ -3,6 +3,7 @@ import { deduplicateSearchResults } from '@/lib/foods/dedup';
 import { searchLiveProviders } from '@/lib/foods/live-providers';
 import { searchServerCatalog } from '@/lib/foods/server-catalog';
 import { runDiagnosedRoute } from '@/lib/server-diagnostics';
+import { requireRateLimit } from '@/lib/security/rate-limit';
 
 export const runtime = 'nodejs';
 
@@ -13,6 +14,9 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
 }
 
 async function handleGet(request: NextRequest): Promise<NextResponse> {
+  const rateLimitError = await requireRateLimit(request, 'foodProxy');
+  if (rateLimitError) return rateLimitError;
+
   const { searchParams } = new URL(request.url);
   const q = (searchParams.get('q') ?? searchParams.get('query') ?? '').trim();
 

@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { requireRateLimit } from '@/lib/security/rate-limit';
 
 const OFF_BASE_URL = 'https://world.openfoodfacts.org/api/v2/product';
 const OFF_FIELDS =
@@ -8,6 +9,9 @@ export async function GET(
   request: NextRequest,
   context: { params: Promise<{ barcode: string }> | { barcode: string } }
 ): Promise<NextResponse> {
+  const rateLimitError = await requireRateLimit(request, 'foodProxy');
+  if (rateLimitError) return rateLimitError;
+
   const resolvedParams =
     context.params instanceof Promise ? await context.params : context.params;
   const rawBarcode = resolvedParams?.barcode || '';

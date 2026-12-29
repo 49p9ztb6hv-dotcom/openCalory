@@ -8,7 +8,7 @@ import { SyncUnlockCard } from '@/components/auth/sync-unlock-modal';
 interface AiHealthStatus {
   configured: boolean;
   model: string;
-  reachable: boolean;
+  reachable: boolean | null;
   error?: string;
 }
 
@@ -19,7 +19,7 @@ export function AiHealthStatusCard() {
   const [authLocked, setAuthLocked] = useState(false);
   const syncAuthLocked = useLoggerStore((s) => s.syncAuthLocked);
 
-  const checkHealth = useCallback(async () => {
+  const checkHealth = useCallback(async (liveProbe = true) => {
     if (typeof navigator !== 'undefined' && navigator.onLine === false) {
       setStatus({
         configured: false,
@@ -27,14 +27,15 @@ export function AiHealthStatusCard() {
         reachable: false,
         error: 'Offline — reconnect to test server AI vision.',
       });
-      setHasTested(true);
+      if (liveProbe) setHasTested(true);
       return;
     }
     setIsLoading(true);
     const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
-    const timeoutId = controller ? setTimeout(() => controller.abort(), 5000) : null;
+    const timeoutId = controller ? setTimeout(() => controller.abort(), liveProbe ? 22_000 : 5000) : null;
     try {
-      const res = await fetch('/api/ai/health', {
+      const endpoint = liveProbe ? '/api/ai/health?force=1' : '/api/ai/health?mode=config';
+      const res = await fetch(endpoint, {
         method: 'GET',
         headers: { 'Cache-Control': 'no-cache' },
         ...(controller ? { signal: controller.signal } : {}),
@@ -43,6 +44,16 @@ export function AiHealthStatusCard() {
         setAuthLocked(true);
         useLoggerStore.getState().setSyncAuthLocked(true);
         setStatus(null);
+        return;
+      }
+      if (res.status === 403) {
+        setAuthLocked(false);
+        setStatus({
+          configured: false,
+          model: '',
+          reachable: false,
+          error: 'Set SYNC_ACCESS_KEY on your server to enable AI routes.',
+        });
         return;
       }
       if (res.ok) {
@@ -68,7 +79,7 @@ export function AiHealthStatusCard() {
     } finally {
       if (timeoutId !== null) clearTimeout(timeoutId);
       setIsLoading(false);
-      setHasTested(true);
+      if (liveProbe) setHasTested(true);
     }
   }, []);
 
@@ -77,7 +88,7 @@ export function AiHealthStatusCard() {
   useEffect(() => {
     if (useLoggerStore.getState().syncAuthLocked) return;
     const timer = setTimeout(() => {
-      void checkHealth();
+      void checkHealth(false);
     }, 0);
     return () => clearTimeout(timer);
   }, [checkHealth]);
@@ -88,7 +99,7 @@ export function AiHealthStatusCard() {
     if (wasLocked && !syncAuthLocked) {
       const timer = setTimeout(() => {
         setAuthLocked(false);
-        void checkHealth();
+        void checkHealth(false);
       }, 0);
       return () => clearTimeout(timer);
     }
@@ -110,7 +121,7 @@ export function AiHealthStatusCard() {
 
         <button
           type="button"
-          onClick={checkHealth}
+          onClick={() => void checkHealth(true)}
           disabled={isLoading}
           className="touch-target inline-flex items-center gap-1.5 h-8 px-3 rounded-lg text-xs font-semibold liquid-pill-glass text-foreground disabled:opacity-50 shrink-0"
         >
@@ -125,7 +136,7 @@ export function AiHealthStatusCard() {
           compact
           onUnlocked={() => {
             setAuthLocked(false);
-            void checkHealth();
+            void checkHealth(false);
           }}
         />
       )}

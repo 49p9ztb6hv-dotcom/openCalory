@@ -3,6 +3,7 @@ import { getServerAiConfig, callVisionChatCompletion, AiServiceError } from '@/l
 import { parseAiJsonResponse, AiLabelOcrResponseSchema } from '@/lib/ai/schemas';
 import { NO_STORE_HEADERS, requireSyncAuth } from '@/lib/auth/sync-auth';
 import { requireJsonMutationGuards } from '@/lib/auth/request-guards';
+import { requireRateLimit } from '@/lib/security/rate-limit';
 import { requireNotServerLocalOnly } from '@/lib/config/server-local-only';
 import { runDiagnosedRoute } from '@/lib/server-diagnostics';
 
@@ -20,6 +21,9 @@ async function handlePost(request: Request) {
 
   const authError = requireSyncAuth(request);
   if (authError) return authError;
+
+  const rateLimitError = await requireRateLimit(request, 'ai');
+  if (rateLimitError) return rateLimitError;
 
   const guardError = requireJsonMutationGuards(request, {
     allowBearerWithoutOrigin: true,
