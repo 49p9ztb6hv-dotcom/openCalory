@@ -1,4 +1,7 @@
 import { createClient, type Client, type InStatement } from '@libsql/client';
+import { assertServerOnly } from '@/lib/config/assert-server-only';
+
+assertServerOnly('src/lib/db/server-db.ts');
 import {
   CentralTablesSyncSchema, CustomRecipeSchema, FoodItemSchema, FoodLogEntrySchema,
   PinnedFoodSchema, SyncTombstoneSchema, TrainingDaySummarySchema, UserGoalsSchema, WeightLogEntrySchema,

@@ -111,7 +111,7 @@ describe('AppShell side rail', () => {
     expect(toastRegion.className).not.toContain('8.75rem');
   });
 
-  it('opens the quick-action dock and the food search sheet from the rail', () => {
+  it('opens the quick-action dock and the food search sheet from the rail', async () => {
     act(() => setSideRailActive(true));
     renderShell();
     const rail = screen.getByTestId('side-rail');
@@ -123,7 +123,7 @@ describe('AppShell side rail', () => {
     fireEvent.click(within(rail).getByRole('button', { name: /search for a food/i }));
     expect(useLoggerStore.getState().activeSheet).toBe('search');
 
-    const drawer = screen.getByTestId('food-search-drawer');
+    const drawer = await screen.findByTestId('food-search-drawer');
     expect(drawer).toHaveClass('modal-viewport-overlay', 'modal-viewport-keyboard-fill');
     expect(within(drawer).getByRole('textbox', { name: /search foods/i })).toBeInTheDocument();
     expect(within(drawer).getByRole('button', { name: /close food search/i })).toBeInTheDocument();
@@ -165,9 +165,9 @@ describe('AppShell side rail', () => {
     expect(within(rail).queryByRole('button', { name: /open barcode camera/i })).not.toBeInTheDocument();
   });
 
-  it('keeps swipes in the food search sheet off the page in the rail layout only', () => {
-    const swipeOnSheetHeader = () => {
-      const drawer = screen.getByTestId('food-search-drawer');
+  it('keeps swipes in the food search sheet off the page in the rail layout only', async () => {
+    const swipeOnSheetHeader = async () => {
+      const drawer = await screen.findByTestId('food-search-drawer');
       const target = within(drawer).getByRole('textbox', { name: /search foods/i }).parentElement!;
       const send = (type: string, y: number) => {
         const ev = new Event(type, { bubbles: true, cancelable: true });
@@ -182,12 +182,12 @@ describe('AppShell side rail', () => {
     const { unmount } = renderShell();
     act(() => useLoggerStore.getState().openSheet('search'));
     // Bottom-bar layout: unchanged, the guard is not installed.
-    expect(swipeOnSheetHeader()).toBe(false);
+    expect(await swipeOnSheetHeader()).toBe(false);
     unmount();
 
     act(() => setSideRailActive(true));
     renderShell();
-    expect(swipeOnSheetHeader()).toBe(true);
+    expect(await swipeOnSheetHeader()).toBe(true);
   });
 
   it('switches between bottom bars and rail when the posture changes', () => {

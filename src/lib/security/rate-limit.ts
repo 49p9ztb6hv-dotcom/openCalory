@@ -1,5 +1,8 @@
 import { NextResponse } from 'next/server';
 import { NO_STORE_HEADERS } from '@/lib/auth/sync-auth';
+import { assertServerOnly } from '@/lib/config/assert-server-only';
+
+assertServerOnly('src/lib/security/rate-limit.ts');
 
 export interface RateLimitPolicy {
   limit: number;

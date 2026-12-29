@@ -9,6 +9,7 @@ import { lookupBarcodeWaterfall, BarcodeLookupResult } from '@/hooks/use-barcode
 import { startBarcodeVideoScan } from '@/lib/scanner/barcode-decoder';
 import { useLoggerStore, getTodayIsoDate, formatHumanDate } from '@/stores/logger-store';
 import { useLocalOnlyConfig } from '@/lib/config/local-only';
+import { useFocusTrap } from '@/hooks/use-focus-trap';
 import { CustomFoodModal } from '@/components/recipes/custom-food-modal';
 import { AddBarcodeProductModal } from './add-barcode-product-modal';
 import type { FoodItem, FoodLogEntry, FoodServingOption } from '@/types/nutrition';
@@ -65,8 +66,11 @@ function BarcodeScannerContent({ date, mealSlot, onClose }: Omit<BarcodeScannerD
   const [isLogging, setIsLogging] = useState(false);
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
+  const drawerRef = useRef<HTMLDivElement | null>(null);
   const isProcessingScanRef = useRef(false);
   const isLookingUpRef = useRef(false);
+
+  useFocusTrap(drawerRef, !isAddModalOpen && !isEditModalOpen);
 
   const applyHitFood = useCallback((item: FoodItem) => {
     const firstOpt = getServingOptionsForFood(normalizeHitItemForOptions(item))[0];
@@ -201,6 +205,7 @@ function BarcodeScannerContent({ date, mealSlot, onClose }: Omit<BarcodeScannerD
         onClick={onClose}
       >
         <div
+          ref={drawerRef}
           className="w-full max-w-lg mx-auto surface-elevated-sheet rounded-t-2xl sm:rounded-xl px-4 sm:px-5 pt-3 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:pb-5 animate-sheet-in sm:animate-modal-in max-h-[90dvh] flex flex-col"
           onClick={(e) => e.stopPropagation()}
         >
@@ -296,6 +301,7 @@ function BarcodeScannerContent({ date, mealSlot, onClose }: Omit<BarcodeScannerD
                     <input
                       aria-label="Portion amount"
                       type="number"
+                      inputMode="decimal"
                       step="any"
                       min="0"
                       value={amount}
@@ -482,6 +488,7 @@ function BarcodeScannerContent({ date, mealSlot, onClose }: Omit<BarcodeScannerD
                       id="manual-barcode-input"
                       aria-label="Barcode"
                       type="text"
+                      inputMode="numeric"
                       placeholder="Enter barcode digits..."
                       value={manualBarcode}
                       onChange={(e) => setManualBarcode(e.target.value)}

@@ -1,5 +1,8 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
+import { assertServerOnly } from '@/lib/config/assert-server-only';
+
+assertServerOnly('src/lib/foods/server-catalog.ts');
 import fsp from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';

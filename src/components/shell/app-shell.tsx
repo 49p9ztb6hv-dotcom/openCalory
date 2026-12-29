@@ -16,8 +16,6 @@ import { SyncUnlockCard } from "@/components/auth/sync-unlock-modal";
 import { useOptionalTheme } from "@/components/theme/theme-provider";
 import { MotionModalOverlay, PageTransitionStage } from "@/components/motion/motion-primitives";
 import { useRouteDirection } from "@/components/motion/route-direction-context";
-import { QuickAddDrawer } from "@/components/logging/quick-add-drawer";
-import { FoodSearchDrawer } from "@/components/logging/food-search-drawer";
 import { OnboardingWizardGate } from "@/components/onboarding/onboarding-wizard-gate";
 import { useLoggerStore } from "@/stores/logger-store";
 import { db } from "@/lib/db/opencalory-db";
@@ -30,6 +28,8 @@ import { useFocusTrap } from "@/hooks/use-focus-trap";
 import { useSideRailLayout } from "@/hooks/use-side-rail-layout";
 import { installModalTouchGuard } from "@/lib/layout/modal-touch-guard";
 
+const QuickAddDrawer = dynamic(() => import("@/components/logging/quick-add-drawer").then((m) => m.QuickAddDrawer), { ssr: false });
+const FoodSearchDrawer = dynamic(() => import("@/components/logging/food-search-drawer").then((m) => m.FoodSearchDrawer), { ssr: false });
 const EditLogEntryDrawer = dynamic(() => import("@/components/logging/edit-log-entry-drawer").then((m) => m.EditLogEntryDrawer), { ssr: false });
 const BarcodeScannerDrawer = dynamic(() => import("@/components/scanner/barcode-scanner-drawer").then((m) => m.BarcodeScannerDrawer), { ssr: false });
 const AiMealScannerSheet = dynamic(() => import("@/components/scanner/ai-meal-scanner-sheet").then((m) => m.AiMealScannerSheet), { ssr: false });
@@ -435,8 +435,8 @@ export function AppShell({ children, onQuickAction }: AppShellProps) {
           <BottomNav onOpenQuickActions={openQuickActions} onDirectAction={handleAction} />
         )}
         <QuickActionDock open={isDockOpen} onAction={handleAction} onClose={() => setIsDockOpen(false)} />
-        <QuickAddDrawer open={activeSheet === "quick-add"} date={activeDate} mealSlot={activeMealSlot} onClose={closeSheet} />
-        <FoodSearchDrawer open={activeSheet === "search"} date={activeDate} mealSlot={activeMealSlot} onClose={closeSheet} />
+        {activeSheet === "quick-add" && <QuickAddDrawer open date={activeDate} mealSlot={activeMealSlot} onClose={closeSheet} />}
+        {activeSheet === "search" && <FoodSearchDrawer open date={activeDate} mealSlot={activeMealSlot} onClose={closeSheet} />}
 
         {activeSheet === "barcode" && <BarcodeScannerDrawer open date={activeDate} mealSlot={activeMealSlot} onClose={closeSheet} />}
         {activeSheet === "ai-scan" && !isLocalOnly && <AiMealScannerSheet open date={activeDate} mealSlot={activeMealSlot} onClose={closeSheet} />}

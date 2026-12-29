@@ -51,6 +51,7 @@ export interface OpfsFileHandleLike {
 export interface OpfsDirectoryLike {
   getFileHandle(name: string, options?: { create?: boolean }): Promise<OpfsFileHandleLike>;
   removeEntry(name: string): Promise<void>;
+  keys?: () => AsyncIterable<string>;
 }
 
 export interface SyncCatalogOptions {
@@ -213,7 +214,31 @@ async function openCatalogPayloadStream(body: ReadableStream<Uint8Array>): Promi
   return replayStream.pipeThrough(new DecompressionStream('gzip') as unknown as ReadableWritablePair<Uint8Array, Uint8Array>);
 }
 
+export async function cleanupOrphanedOpfsTempFiles(opfsRoot: OpfsDirectoryLike): Promise<number> {
+  let removed = 0;
+  try {
+    await opfsRoot.removeEntry(DEFAULT_TMP_DB_FILENAME);
+    removed++;
+  } catch {
+    // Ignore missing default temp file
+  }
+  if (typeof opfsRoot.keys === 'function') {
+    try {
+      for await (const name of opfsRoot.keys()) {
+        if (name.endsWith('.tmp.db') && name !== DEFAULT_TMP_DB_FILENAME) {
+          await opfsRoot.removeEntry(name).catch(() => undefined);
+          removed++;
+        }
+      }
+    } catch {
+      // Ignore directory iteration errors in restricted OPFS implementations
+    }
+  }
+  return removed;
+}
+
 export async function syncCatalogToOpfs(options: SyncCatalogOptions): Promise<SyncCatalogResult> {
+  await cleanupOrphanedOpfsTempFiles(options.opfsRoot);
   const fetchImpl = options.fetchImpl ?? fetch;
   let remoteManifest = options.preloadedManifest;
   if (!remoteManifest) {

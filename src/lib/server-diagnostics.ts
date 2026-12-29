@@ -1,5 +1,8 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import crypto from 'node:crypto';
+import { assertServerOnly } from '@/lib/config/assert-server-only';
+
+assertServerOnly('src/lib/server-diagnostics.ts');
 import fs from 'node:fs';
 import fsp from 'node:fs/promises';
 import path from 'node:path';

@@ -10,6 +10,7 @@ import { SyncUnlockCard } from '@/components/auth/sync-unlock-modal';
 import { useLoggerStore, getTodayIsoDate } from '@/stores/logger-store';
 import { isLocalOnlyMode, useLocalOnlyConfig } from '@/lib/config/local-only';
 import { triggerHaptic } from '@/lib/motion';
+import { useFocusTrap } from '@/hooks/use-focus-trap';
 import type {
   FoodItem,
   FoodLogEntry,
@@ -166,10 +167,14 @@ export function CustomFoodModal({
   const [servingError, setServingError] = useState<string | null>(null);
   const [touchedName, setTouchedName] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
+  const [showDiscardConfirm, setShowDiscardConfirm] = useState(false);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const modalRef = useRef<HTMLDivElement | null>(null);
   const modalInitKey = `${open}:${initialFood?.id ?? 'new'}:${initialFood?.updatedAt ?? 0}:${defaultBarcode ?? ''}`;
   const [prevInitKey, setPrevInitKey] = useState('');
+
+  useFocusTrap(modalRef, open);
 
   if (modalInitKey !== prevInitKey) {
     setPrevInitKey(modalInitKey);
@@ -177,6 +182,7 @@ export function CustomFoodModal({
       setTouchedName(false);
       setServingError(null);
       setOcrError(null);
+      setShowDiscardConfirm(false);
       if (initialFood) {
         const countableOpt = initialFood.servingOptions?.find((o) => o.unit !== 'g' && o.unit !== 'ml');
         const initBasis: 'perServing' | 'per100g' = initialFood.basis === 'perServing' ? 'perServing' : 'per100g';
@@ -237,17 +243,48 @@ export function CustomFoodModal({
     }
   }
 
+  const isDirty = open && (
+    initialFood
+      ? name !== (initialFood.name || '') ||
+        brand !== (initialFood.brand || '') ||
+        macros.calories !== numToStr(initialFood.nutrientsPerBasis?.calories) ||
+        macros.protein !== numToStr(initialFood.nutrientsPerBasis?.protein)
+      : Boolean(name.trim() || brand.trim() || macros.calories.trim() || macros.protein.trim())
+  );
+
+  const requestClose = () => {
+    if (isDirty && !isSaving) {
+      setShowDiscardConfirm(true);
+      return;
+    }
+    onClose();
+  };
+
+  useEffect(() => {
+    if (!isDirty) return;
+    const onBeforeUnload = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = '';
+    };
+    window.addEventListener('beforeunload', onBeforeUnload);
+    return () => window.removeEventListener('beforeunload', onBeforeUnload);
+  }, [isDirty]);
+
   useEffect(() => {
     if (!open) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.stopPropagation();
-        onClose();
+        if (isDirty && !isSaving) {
+          setShowDiscardConfirm(true);
+        } else {
+          onClose();
+        }
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [open, onClose]);
+  }, [open, onClose, isDirty, isSaving]);
 
   if (!open) return null;
 
@@ -510,6 +547,7 @@ export function CustomFoodModal({
           id={f.id}
           aria-label={f.ariaLabel}
           type="number"
+          inputMode="decimal"
           step="any"
           min="0"
           value={micros[f.key]}
@@ -530,6 +568,7 @@ export function CustomFoodModal({
           id={f.id}
           aria-label={f.ariaLabel}
           type="number"
+          inputMode="decimal"
           step="any"
           min="0"
           required={f.required}
@@ -547,9 +586,10 @@ export function CustomFoodModal({
       aria-modal="true"
       aria-label={initialFood ? 'Edit Custom Food' : 'Create Custom Food'}
       className="modal-viewport-overlay z-50 flex flex-col justify-end sm:items-center sm:justify-center sm:p-6 bg-black/72 animate-backdrop-in"
-      onClick={onClose}
+      onClick={requestClose}
     >
       <div
+        ref={modalRef}
         className="w-full max-w-lg mx-auto surface-elevated-sheet rounded-t-2xl sm:rounded-xl px-4 sm:px-5 pt-3 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:pb-5 animate-sheet-in sm:animate-modal-in max-h-[90dvh] flex flex-col"
         onClick={(e) => e.stopPropagation()}
       >
@@ -565,13 +605,41 @@ export function CustomFoodModal({
           </div>
           <button
             type="button"
-            onClick={onClose}
+            onClick={requestClose}
             aria-label="Close custom food modal"
             className="touch-target tactile-press p-1.5 rounded-full text-muted-foreground hover:text-foreground hover:bg-surface-sub"
           >
             <X className="w-5 h-5" aria-hidden="true" />
           </button>
         </div>
+
+        {showDiscardConfirm && (
+          <div
+            role="alert"
+            className="mt-2.5 px-3 py-2 rounded-xl bg-surface-sub border border-[var(--neutral-over)]/40 flex items-center justify-between gap-2 text-xs"
+          >
+            <span className="text-foreground font-medium">Discard unsaved custom food?</span>
+            <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                onClick={() => setShowDiscardConfirm(false)}
+                className="px-2.5 py-1 rounded-lg liquid-pill-glass text-[11px] font-semibold text-foreground"
+              >
+                Keep Editing
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowDiscardConfirm(false);
+                  onClose();
+                }}
+                className="px-2.5 py-1 rounded-lg bg-[var(--neutral-over)] text-background text-[11px] font-semibold"
+              >
+                Discard
+              </button>
+            </div>
+          </div>
+        )}
 
         {!isLocalOnly && (
           <div className="pt-3 pb-2 space-y-2">

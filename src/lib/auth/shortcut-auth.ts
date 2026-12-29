@@ -1,6 +1,9 @@
 import crypto from 'node:crypto';
 import { NextResponse } from 'next/server';
 import { NO_STORE_HEADERS } from '@/lib/auth/sync-auth';
+import { assertServerOnly } from '@/lib/config/assert-server-only';
+
+assertServerOnly('src/lib/auth/shortcut-auth.ts');
 
 export const DEFAULT_SHORTCUT_TIMEZONE = 'UTC';
 

@@ -1,5 +1,8 @@
 import crypto from 'node:crypto';
 import { NextResponse } from 'next/server';
+import { assertServerOnly } from '@/lib/config/assert-server-only';
+
+assertServerOnly('src/lib/auth/sync-auth.ts');
 
 export const SYNC_SESSION_COOKIE = 'opencalory_sync_session';
 export const SYNC_SESSION_MAX_AGE_SECONDS = 2_592_000; // 30 days

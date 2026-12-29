@@ -16,17 +16,30 @@ import "./globals.css";
 const geistSans = Geist({
   variable: "--font-geist-sans",
   subsets: ["latin"],
+  display: "swap",
 });
 
 const geistMono = Geist_Mono({
   variable: "--font-geist-mono",
   subsets: ["latin"],
+  display: "swap",
 });
 
 export const metadata: Metadata = {
   title: "openCalory - Adherence-Neutral Macro & Calorie Tracker",
   description: "100% free, offline-first calorie and macro tracking with AI meal scanning and adherence-neutral analytics.",
   manifest: "/manifest.webmanifest",
+  openGraph: {
+    type: "website",
+    title: "openCalory - Adherence-Neutral Macro & Calorie Tracker",
+    description: "Offline-first, open-source calorie, macro, and micronutrient tracker built for privacy and self-hosting.",
+    siteName: "openCalory",
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "openCalory - Adherence-Neutral Macro & Calorie Tracker",
+    description: "Offline-first, open-source calorie, macro, and micronutrient tracker.",
+  },
   icons: {
     icon: [
       { url: "/favicon.ico", sizes: "any" },

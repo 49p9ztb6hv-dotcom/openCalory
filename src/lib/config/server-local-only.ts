@@ -1,5 +1,8 @@
 import { NextResponse } from 'next/server';
 import { isServerLocalOnlyEnv } from './local-only';
+import { assertServerOnly } from './assert-server-only';
+
+assertServerOnly('src/lib/config/server-local-only.ts');
 
 const LOCAL_ONLY_NO_STORE_HEADERS = {
   'Cache-Control':

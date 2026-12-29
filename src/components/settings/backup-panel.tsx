@@ -17,6 +17,7 @@ import { db } from "@/lib/db/opencalory-db";
 import { DEFAULT_RDA_MICROS } from "@/lib/nutrition/goals";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { triggerHaptic } from "@/lib/motion";
+import { useFocusTrap } from "@/hooks/use-focus-trap";
 import type { UserGoals } from "@/types/nutrition";
 
 type CsvExportKind = "food-logs" | "daily-summary" | "weight-logs";
@@ -90,6 +91,23 @@ export function BackupPanel({ className }: { className?: string }) {
   const [isWiping, setIsWiping] = useState(false);
   const [reminderDue, setReminderDue] = useState(() => isBackupReminderDue());
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const replaceModalRef = useRef<HTMLDivElement>(null);
+  const wipeModalRef = useRef<HTMLDivElement>(null);
+
+  useFocusTrap(replaceModalRef, Boolean(pendingReplaceFile));
+  useFocusTrap(wipeModalRef, showWipeModal);
+
+  useEffect(() => {
+    if (!showWipeModal) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.stopPropagation();
+        setShowWipeModal(false);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [showWipeModal]);
 
   useEffect(() => {
     if (!pendingReplaceFile) return;
@@ -366,7 +384,7 @@ export function BackupPanel({ className }: { className?: string }) {
             className="side-rail-overlay fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/72 animate-backdrop-in"
             onClick={() => setShowWipeModal(false)}
           >
-            <div className="w-full max-w-md surface-elevated-sheet rounded-xl p-5 space-y-4" onClick={(e) => e.stopPropagation()}>
+            <div ref={wipeModalRef} className="w-full max-w-md surface-elevated-sheet rounded-xl p-5 space-y-4" onClick={(e) => e.stopPropagation()}>
               <div className="flex items-start justify-between gap-3">
                 <div className="flex items-center gap-2.5">
                   <div className="w-9 h-9 rounded-xl bg-[var(--neutral-over)]/15 flex items-center justify-center text-[var(--neutral-over)] shrink-0">
@@ -434,7 +452,7 @@ export function BackupPanel({ className }: { className?: string }) {
             className="side-rail-overlay fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/72 animate-backdrop-in"
             onClick={handleCancelReplace}
           >
-            <div className="w-full max-w-md surface-elevated-sheet rounded-xl p-5 space-y-4" onClick={(e) => e.stopPropagation()}>
+            <div ref={replaceModalRef} className="w-full max-w-md surface-elevated-sheet rounded-xl p-5 space-y-4" onClick={(e) => e.stopPropagation()}>
               <div className="flex items-start justify-between gap-3">
                 <div className="flex items-center gap-2.5">
                   <div className="w-9 h-9 rounded-xl bg-[var(--neutral-over)]/15 flex items-center justify-center text-[var(--neutral-over)] shrink-0">

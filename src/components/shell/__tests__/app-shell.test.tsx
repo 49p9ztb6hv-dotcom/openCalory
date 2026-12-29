@@ -96,7 +96,7 @@ describe('AppShell', () => {
     expect(screen.queryByRole('button', { name: /ai meal scan/i })).not.toBeInTheDocument();
   });
 
-  it('opens QuickAddDrawer when quick-add is clicked in QuickActionDock', () => {
+  it('opens QuickAddDrawer when quick-add is clicked in QuickActionDock', async () => {
     render(
       <AppShell>
         <div>Body Content</div>
@@ -107,7 +107,7 @@ describe('AppShell', () => {
     const quickAddButton = screen.getByRole('button', { name: /quick add macros/i });
     fireEvent.click(quickAddButton);
 
-    expect(screen.getByTestId('quick-add-drawer')).toBeInTheDocument();
+    expect(await screen.findByTestId('quick-add-drawer')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /log quick add/i })).toBeInTheDocument();
   });
 

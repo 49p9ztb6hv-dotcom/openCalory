@@ -2,6 +2,9 @@
   "name": "opencalory",
   "version": "0.5.1",
   "private": true,
+  "engines": {
+    "node": ">=20.11.0"
+  },
   "scripts": {
     "predev": "node scripts/bundle-catalog-worker.mjs",
     "dev": "next dev",

@@ -31,6 +31,7 @@ import {
 } from '@/lib/ai/meal-scan-progress';
 import { SyncUnlockCard } from '@/components/auth/sync-unlock-modal';
 import { RecipeBuilderModal } from '@/components/recipes/recipe-builder-modal';
+import { useFocusTrap } from '@/hooks/use-focus-trap';
 import { HitlIngredientRow } from './hitl-ingredient-row';
 import { HitlVerificationSwapModal } from './hitl-verification-swap-modal';
 import type {
@@ -268,6 +269,7 @@ export function AiMealScannerSheet({
 
   const cameraInputRef = useRef<HTMLInputElement | null>(null);
   const uploadInputRef = useRef<HTMLInputElement | null>(null);
+  const sheetRef = useRef<HTMLDivElement | null>(null);
 
   const [refineInstruction, setRefineInstruction] = useState('');
   const [isRefining, setIsRefining] = useState(false);
@@ -278,6 +280,21 @@ export function AiMealScannerSheet({
   const [recipeSeedIngredients, setRecipeSeedIngredients] = useState<CustomRecipeIngredient[] | null>(null);
   const [showMicros, setShowMicros] = useState(false);
   const [isRescanning, setIsRescanning] = useState(false);
+
+  useFocusTrap(sheetRef, open && !isSwapModalOpen && !isRecipeBuilderOpen);
+
+  useEffect(() => {
+    const hasUnsavedWork = open && Boolean(
+      (aiDraft && aiDraft.items.length > 0) || imageDataUrl || contextPrompt.trim()
+    );
+    if (!hasUnsavedWork) return;
+    const onBeforeUnload = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = '';
+    };
+    window.addEventListener('beforeunload', onBeforeUnload);
+    return () => window.removeEventListener('beforeunload', onBeforeUnload);
+  }, [open, aiDraft, imageDataUrl, contextPrompt]);
   const [isSubmittingLog, setIsSubmittingLog] = useState(false);
   const [draftRevision, setDraftRevision] = useState(0);
 
@@ -871,6 +888,7 @@ export function AiMealScannerSheet({
         onClick={onClose}
       >
         <div
+          ref={sheetRef}
           className="modal-viewport-sheet w-full max-w-lg mx-auto surface-elevated-sheet rounded-t-2xl sm:rounded-xl px-4 sm:px-5 pt-3 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:pb-5 animate-sheet-in sm:animate-modal-in flex flex-col"
           onClick={(e) => e.stopPropagation()}
         >
