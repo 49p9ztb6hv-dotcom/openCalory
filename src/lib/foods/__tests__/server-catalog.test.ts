@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { describe, it, expect, afterEach } from 'vitest';
+import { describe, it, expect, afterEach, vi } from 'vitest';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -24,6 +24,7 @@ import {
 } from '../server-catalog';
 import { GET as getManifestRoute } from '@/app/api/foods/manifest/route';
 import { GET as getCatalogRoute } from '@/app/api/foods/catalog/route';
+import * as catalogPaths from '../catalog-paths';
 
 async function buildTempCatalogDir(
   foods: CatalogFoodInput[],
@@ -480,6 +481,18 @@ describe('server-catalog', () => {
       const res304 = await getCatalogRoute(req304);
       expect(res304.status).toBe(304);
       expect(res304.headers.get('etag')).toBe(`"${ext.manifest.sha256}"`);
+    });
+
+    it('GET /api/foods/catalog falls back to 307 manifest redirect when bundled gzip is excluded from serverless trace', async () => {
+      const spy = vi.spyOn(catalogPaths, 'getActiveCatalogGzipPath').mockResolvedValue(null);
+      try {
+        const req = new NextRequest('http://localhost:3000/api/foods/catalog');
+        const res = await getCatalogRoute(req);
+        expect(res.status).toBe(307);
+        expect(res.headers.get('location')).toMatch(/\/data\/food-catalog\.db\.gz\?v=[a-f0-9]{12}$/);
+      } finally {
+        spy.mockRestore();
+      }
     });
   });
 });
