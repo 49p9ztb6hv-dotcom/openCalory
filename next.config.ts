@@ -2,6 +2,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import type { NextConfig } from "next";
+import { buildGlobalSecurityHeaders } from "./src/lib/security/headers";
 
 function computeCatalogWorkerHash(): string {
   const workerPath = path.join(process.cwd(), "public", "wasm", "catalog-worker.js");
@@ -52,6 +53,10 @@ const nextConfig: NextConfig = {
   },
   async headers() {
     return [
+      {
+        source: "/(.*)",
+        headers: buildGlobalSecurityHeaders(process.env),
+      },
       {
         source: "/sw.js",
         headers: [
