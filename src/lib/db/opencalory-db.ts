@@ -11,6 +11,57 @@ import type {
 } from '@/types/nutrition';
 import { createCentralSyncMiddleware, isHydratingCentralDb } from './cloud-sync';
 
+export type StorageHealthIssueKind = 'blocked' | 'version' | 'quota' | 'closed' | 'unknown';
+
+export interface StorageHealthIssue {
+  kind: StorageHealthIssueKind;
+  message: string;
+  timestamp: number;
+}
+
+const storageIssueListeners = new Set<() => void>();
+let currentStorageIssue: StorageHealthIssue | null = null;
+
+export function classifyStorageError(err: unknown): StorageHealthIssueKind {
+  const name =
+    err && typeof err === 'object' && 'name' in err
+      ? String((err as { name?: unknown }).name ?? '')
+      : '';
+  const msg =
+    err instanceof Error
+      ? err.message
+      : typeof err === 'string'
+        ? err
+        : '';
+  if (/QuotaExceededError|quota|disk full/i.test(`${name} ${msg}`)) return 'quota';
+  if (/VersionError|version/i.test(`${name} ${msg}`)) return 'version';
+  if (/DatabaseClosedError|InvalidStateError|closed/i.test(`${name} ${msg}`)) return 'closed';
+  if (/blocked/i.test(`${name} ${msg}`)) return 'blocked';
+  return 'unknown';
+}
+
+export function reportStorageHealthIssue(kind: StorageHealthIssueKind, message: string): void {
+  currentStorageIssue = { kind, message, timestamp: Date.now() };
+  for (const listener of storageIssueListeners) listener();
+}
+
+export function clearStorageHealthIssue(): void {
+  if (!currentStorageIssue) return;
+  currentStorageIssue = null;
+  for (const listener of storageIssueListeners) listener();
+}
+
+export function getStorageHealthIssue(): StorageHealthIssue | null {
+  return currentStorageIssue;
+}
+
+export function subscribeStorageHealth(listener: () => void): () => void {
+  storageIssueListeners.add(listener);
+  return () => {
+    storageIssueListeners.delete(listener);
+  };
+}
+
 export class OpenCaloryDB extends Dexie {
   foodLogs!: Table<FoodLogEntry, string>;
   foodsCache!: Table<FoodItem, string>;
@@ -85,6 +136,20 @@ export class OpenCaloryDB extends Dexie {
     });
 
     this.use(createCentralSyncMiddleware(() => this));
+
+    this.on('blocked', () => {
+      reportStorageHealthIssue(
+        'blocked',
+        'Another openCalory tab is upgrading the local database. Close other tabs or reload.'
+      );
+    });
+    this.on('versionchange', () => {
+      this.close();
+      reportStorageHealthIssue(
+        'version',
+        'Local database schema updated in another tab. Reload to continue safely.'
+      );
+    });
   }
 }
 

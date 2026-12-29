@@ -138,7 +138,17 @@ export function escapeCsvCell(value: unknown): string {
   if (len === 0) return '';
 
   const c0 = str.charCodeAt(0);
-  const isFormula = c0 === 61 || c0 === 43 || c0 === 45 || c0 === 64 || c0 === 9 || c0 === 13;
+  let firstNonWs = c0;
+  for (let i = 0; i < len; i++) {
+    const ch = str.charCodeAt(i);
+    if (ch !== 32 && ch !== 9 && ch !== 10 && ch !== 13 && ch !== 160) {
+      firstNonWs = ch;
+      break;
+    }
+  }
+  const isDangerousChar = (code: number) =>
+    code === 61 || code === 43 || code === 45 || code === 64 || code === 9 || code === 13;
+  const isFormula = isDangerousChar(c0) || isDangerousChar(firstNonWs);
   let hasQuote = false;
   let needsQuotes = isFormula;
 

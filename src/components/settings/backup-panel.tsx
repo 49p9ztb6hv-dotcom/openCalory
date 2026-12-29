@@ -2,8 +2,16 @@
 
 import React, { useState, useRef, useEffect } from "react";
 import { createPortal } from "react-dom";
-import { Download, Upload, AlertCircle, CheckCircle2, Database, ShieldAlert, FileSpreadsheet, X } from "lucide-react";
-import { exportBackupJson, importBackupJson } from "@/lib/db/backup";
+import { Download, Upload, AlertCircle, CheckCircle2, Database, ShieldAlert, FileSpreadsheet, Trash2, X } from "lucide-react";
+import {
+  exportBackupJson,
+  importBackupJson,
+  isBackupReminderDue,
+  previewBackupImport,
+  type BackupImportPreview,
+} from "@/lib/db/backup";
+import { wipeAllDeviceData } from "@/lib/db/wipe-data";
+import { isCloudSyncEnabled } from "@/lib/db/cloud-sync";
 import { buildFoodLogsCsv, buildDailySummaryCsv, buildWeightLogsCsv } from "@/lib/db/csv-export";
 import { db } from "@/lib/db/opencalory-db";
 import { DEFAULT_RDA_MICROS } from "@/lib/nutrition/goals";
@@ -72,9 +80,15 @@ export function BackupPanel({ className }: { className?: string }) {
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [statusType, setStatusType] = useState<"success" | "error" | null>(null);
   const [pendingReplaceFile, setPendingReplaceFile] = useState<File | null>(null);
+  const [replacePreview, setReplacePreview] = useState<BackupImportPreview | null>(null);
   const [localRecordCounts, setLocalRecordCounts] = useState<{
     foodLogs: number; customRecipes: number; weightLogs: number; foodsCache: number;
   } | null>(null);
+  const [showWipeModal, setShowWipeModal] = useState(false);
+  const [wipeConfirmText, setWipeConfirmText] = useState("");
+  const [wipeIncludeServer, setWipeIncludeServer] = useState(false);
+  const [isWiping, setIsWiping] = useState(false);
+  const [reminderDue, setReminderDue] = useState(() => isBackupReminderDue());
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -106,6 +120,7 @@ export function BackupPanel({ className }: { className?: string }) {
       setStatusMessage(null);
       setStatusType(null);
       downloadTextFile(await exportBackupJson(), `opencalory-backup-${new Date().toISOString().slice(0, 10)}.json`, "application/json");
+      setReminderDue(false);
       setStatusType("success");
       setStatusMessage("Backup exported successfully!");
     } catch (err) {
@@ -164,12 +179,19 @@ export function BackupPanel({ className }: { className?: string }) {
     if (!file) return;
     if (importMode === "replace") {
       try {
-        const [foodLogs, customRecipes, weightLogs, foodsCache] = await Promise.all([
-          db.foodLogs.count(), db.customRecipes.count(), db.weightLogs.count(), db.foodsCache.count(),
+        const rawText = await readFileAsText(file);
+        const [foodLogs, customRecipes, weightLogs, foodsCache, preview] = await Promise.all([
+          db.foodLogs.count(),
+          db.customRecipes.count(),
+          db.weightLogs.count(),
+          db.foodsCache.count(),
+          previewBackupImport(rawText, "replace").catch(() => null),
         ]);
         setLocalRecordCounts({ foodLogs, customRecipes, weightLogs, foodsCache });
+        setReplacePreview(preview);
       } catch {
         setLocalRecordCounts(null);
+        setReplacePreview(null);
       }
       setPendingReplaceFile(file);
       return;
@@ -179,7 +201,31 @@ export function BackupPanel({ className }: { className?: string }) {
 
   const handleCancelReplace = () => {
     setPendingReplaceFile(null);
+    setReplacePreview(null);
     if (fileInputRef.current) fileInputRef.current.value = "";
+  };
+
+  const handleConfirmWipe = async () => {
+    if (wipeConfirmText.trim().toUpperCase() !== "DELETE") return;
+    try {
+      setIsWiping(true);
+      setStatusMessage(null);
+      const res = await wipeAllDeviceData({ includeServer: wipeIncludeServer });
+      setShowWipeModal(false);
+      setWipeConfirmText("");
+      setWipeIncludeServer(false);
+      setStatusType("success");
+      setStatusMessage(
+        res.serverCleared
+          ? "All local and synced server data erased."
+          : "All local device data erased and sync session locked."
+      );
+    } catch (err) {
+      setStatusType("error");
+      setStatusMessage(err instanceof Error ? err.message : "Failed to wipe device data");
+    } finally {
+      setIsWiping(false);
+    }
   };
 
   return (
@@ -200,6 +246,11 @@ export function BackupPanel({ className }: { className?: string }) {
           <div className="text-[11px] text-muted-foreground">
             Download a portable v2 snapshot of logs, foods, recipes, weigh-ins, pins, and goals
           </div>
+          {reminderDue && (
+            <div className="text-[11px] font-medium text-[var(--neutral-over)] pt-1">
+              It has been over 30 days since your last local JSON backup.
+            </div>
+          )}
         </div>
         <button
           type="button"
@@ -287,6 +338,92 @@ export function BackupPanel({ className }: { className?: string }) {
         </div>
       )}
 
+      {/* DSR Full Erasure / Lock & Clear Device */}
+      <div className="bg-surface-sub border border-border rounded-lg p-3 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+        <div className="space-y-0.5">
+          <div className="text-xs font-semibold text-foreground">Wipe All Data / Lock Device</div>
+          <div className="text-[11px] text-muted-foreground">
+            Permanently erase all local logs, goals, recipes, preferences, and revoke this browser&apos;s sync session
+          </div>
+        </div>
+        <button
+          type="button"
+          onClick={() => setShowWipeModal(true)}
+          className="touch-target w-full sm:w-auto justify-center h-9 px-3.5 rounded-lg text-xs font-semibold border border-[var(--neutral-over)]/50 text-[var(--neutral-over)] hover:bg-[var(--neutral-over)]/10 flex items-center gap-1.5 cursor-pointer shrink-0"
+        >
+          <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+          <span>Wipe All Data</span>
+        </button>
+      </div>
+
+      {showWipeModal && (() => {
+        const wipeModal = (
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Confirm wipe all device data"
+            data-testid="wipe-confirm-modal"
+            className="side-rail-overlay fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/72 animate-backdrop-in"
+            onClick={() => setShowWipeModal(false)}
+          >
+            <div className="w-full max-w-md surface-elevated-sheet rounded-xl p-5 space-y-4" onClick={(e) => e.stopPropagation()}>
+              <div className="flex items-start justify-between gap-3">
+                <div className="flex items-center gap-2.5">
+                  <div className="w-9 h-9 rounded-xl bg-[var(--neutral-over)]/15 flex items-center justify-center text-[var(--neutral-over)] shrink-0">
+                    <Trash2 className="w-4 h-4" aria-hidden="true" />
+                  </div>
+                  <div>
+                    <h3 className="text-sm font-bold text-foreground">Erase all data on this device?</h3>
+                    <p className="text-[11px] text-muted-foreground">Export a JSON backup first if you may need these logs later.</p>
+                  </div>
+                </div>
+                <button type="button" onClick={() => setShowWipeModal(false)} aria-label="Cancel wipe" className="touch-target p-1.5 rounded-lg text-muted-foreground hover:text-foreground">
+                  <X className="w-4 h-4" aria-hidden="true" />
+                </button>
+              </div>
+              {isCloudSyncEnabled() && (
+                <label className="flex items-center gap-2 text-xs text-muted-foreground cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={wipeIncludeServer}
+                    onChange={(e) => setWipeIncludeServer(e.target.checked)}
+                    className="rounded border-border"
+                  />
+                  <span>Also wipe synced central server database</span>
+                </label>
+              )}
+              <div className="space-y-1.5">
+                <label htmlFor="wipe-confirm-input" className="block text-[11px] font-medium text-muted-foreground">
+                  Type <span className="font-mono font-semibold text-foreground">DELETE</span> to confirm:
+                </label>
+                <input
+                  id="wipe-confirm-input"
+                  type="text"
+                  value={wipeConfirmText}
+                  onChange={(e) => setWipeConfirmText(e.target.value)}
+                  placeholder="DELETE"
+                  className="w-full h-9 px-3 rounded-lg bg-surface-sub border border-border text-xs text-foreground font-mono"
+                />
+              </div>
+              <div className="flex items-center justify-end gap-2">
+                <button type="button" onClick={() => setShowWipeModal(false)} className="touch-target h-9 px-4 rounded-lg liquid-pill-glass text-xs font-semibold text-foreground">
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  disabled={isWiping || wipeConfirmText.trim().toUpperCase() !== "DELETE"}
+                  onClick={() => void handleConfirmWipe()}
+                  className="touch-target h-9 px-4 rounded-lg bg-[var(--neutral-over)] text-background text-xs font-semibold disabled:opacity-40"
+                >
+                  {isWiping ? "Erasing..." : "Confirm Erase"}
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+        return typeof document !== "undefined" ? createPortal(wipeModal, document.body) : wipeModal;
+      })()}
+
       {pendingReplaceFile && (() => {
         const modal = (
           <div
@@ -328,6 +465,14 @@ export function BackupPanel({ className }: { className?: string }) {
                       <strong className="text-foreground">{count.toLocaleString()}</strong>
                     </div>
                   ))}
+                </div>
+              )}
+              {replacePreview && (
+                <div className="p-3 rounded-lg bg-surface-sub border border-border text-[11px] space-y-1 tabular-nums">
+                  <div className="font-semibold text-foreground">Incoming Backup Preview (v{replacePreview.version})</div>
+                  <div className="text-muted-foreground">
+                    {replacePreview.foodLogs.incoming} logs · {replacePreview.weightLogs.incoming} weigh-ins · {replacePreview.customRecipes.incoming} recipes · {replacePreview.foodsCache.incoming} foods
+                  </div>
                 </div>
               )}
               <div className="flex items-center justify-end gap-2 pt-1">

@@ -1,7 +1,9 @@
 'use client';
 
-import React, { useEffect, useSyncExternalStore } from 'react';
-import { Share, X } from 'lucide-react';
+import React, { useEffect, useState, useSyncExternalStore } from 'react';
+import { Download, Share, X } from 'lucide-react';
+import { db } from '@/lib/db/opencalory-db';
+import { exportBackupJson } from '@/lib/db/backup';
 import {
   handleSwBroadcastStatus,
   initInstallPromptListener,
@@ -132,6 +134,38 @@ export function PwaRegister() {
     getIosNudgeSnapshot,
     () => false
   );
+  const [iosHasExistingLocalData, setIosHasExistingLocalData] = useState(false);
+
+  useEffect(() => {
+    if (!showIosNudge) return;
+    let active = true;
+    void Promise.all([
+      db.foodLogs.count(),
+      db.weightLogs.count(),
+      db.userGoals.count(),
+    ])
+      .then(([logs, weights, goals]) => {
+        if (active) setIosHasExistingLocalData(logs + weights + goals > 0);
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, [showIosNudge]);
+
+  const handleIosBackupExport = async () => {
+    try {
+      const json = await exportBackupJson();
+      const url = URL.createObjectURL(new Blob([json], { type: 'application/json' }));
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `opencalory-backup-${new Date().toISOString().slice(0, 10)}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch {
+      // ignore export failures
+    }
+  };
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -252,10 +286,30 @@ export function PwaRegister() {
           <span className="w-7 h-7 rounded-lg bg-surface-sub border border-border flex items-center justify-center text-[var(--macro-calories)] shrink-0">
             <Share className="w-3.5 h-3.5" aria-hidden="true" />
           </span>
-          <p className="flex-1 leading-snug text-muted-foreground">
-            <span className="font-semibold text-foreground">Add to Home Screen</span>{' '}
-            for Safari 7-day offline storage protection.
-          </p>
+          <div className="flex-1 space-y-1.5">
+            <p className="leading-snug text-muted-foreground">
+              <span className="font-semibold text-foreground">Add to Home Screen</span>{' '}
+              for Safari 7-day offline storage protection.
+              {iosHasExistingLocalData && (
+                <>
+                  {' '}
+                  <span className="text-[var(--neutral-over)] font-medium">
+                    iOS Home Screen apps use a separate storage sandbox — export a backup first so you can import your existing logs after installing.
+                  </span>
+                </>
+              )}
+            </p>
+            {iosHasExistingLocalData && (
+              <button
+                type="button"
+                onClick={() => void handleIosBackupExport()}
+                className="inline-flex items-center gap-1.5 h-7 px-2.5 rounded-lg bg-surface-sub border border-border text-[11px] font-semibold text-foreground"
+              >
+                <Download className="w-3 h-3" aria-hidden="true" />
+                <span>Export Backup Before Installing</span>
+              </button>
+            )}
+          </div>
           <button
             type="button"
             onClick={dismissIosNudge}

@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import { ThemeProvider } from "@/components/theme/theme-provider";
 import { PwaRegister } from "@/components/shell/pwa-register";
+import { StorageHealthBanner } from "@/components/shell/storage-health-banner";
 import { MidnightRolloverSync } from "@/components/shell/midnight-rollover-sync";
 import { VisualViewportSync } from "@/components/shell/visual-viewport-sync";
 import { AppBootGate } from "@/components/shell/app-boot-gate";
@@ -73,6 +74,7 @@ export default function RootLayout({
             <MotionRoot>
               <RouteDirectionProvider>
                 <PwaRegister />
+                <StorageHealthBanner />
                 <MidnightRolloverSync />
                 <VisualViewportSync />
                 <AppBootGate>{children}</AppBootGate>

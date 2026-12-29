@@ -3,10 +3,20 @@ import { db } from './opencalory-db';
 import { isCloudSyncEnabled, syncWithCentralDb } from './cloud-sync';
 import type { CustomRecipe, FoodItem, FoodLogEntry, PinnedFood, UserGoals, WeightLogEntry } from '@/types/nutrition';
 
+export const MAX_BACKUP_BYTES = 26_214_400; // 25 MB
+const LAST_BACKUP_STORAGE_KEY = 'opencalory_last_backup_at';
+const BACKUP_REMINDER_INTERVAL_MS = 30 * 86_400_000; // 30 days
+
+const nonNegativeFinite = z.number().finite().min(0);
+
 export const MacroNutrientsSchema = z.object({
-  calories: z.number(), protein: z.number(), carbs: z.number(), fat: z.number(), fiber: z.number(),
+  calories: nonNegativeFinite,
+  protein: nonNegativeFinite,
+  carbs: nonNegativeFinite,
+  fat: nonNegativeFinite,
+  fiber: nonNegativeFinite,
 });
-export const MicronutrientsSchema = z.record(z.string(), z.number().optional()).default({});
+export const MicronutrientsSchema = z.record(z.string(), nonNegativeFinite.optional()).default({});
 
 const FOOD_ITEM_SOURCES = ['staple', 'usda', 'off', 'catalog', 'fatsecret', 'edamam', 'nutritionix', 'custom_barcode', 'custom_food'] as const;
 export const FoodSourceSchema = z.enum([...FOOD_ITEM_SOURCES, 'ai_scan', 'quick_add', 'recipe']);
@@ -75,7 +85,7 @@ export const UserGoalsSchema = z.object({
   lastCheckInDismissedAt: z.number().optional(), profile: UserProfileSchema.optional(), updatedAt: z.number(),
 });
 export const WeightLogEntrySchema = z.object({
-  id: z.string(), date: z.string(), weightKg: z.number(), note: z.string().optional(),
+  id: z.string(), date: z.string(), weightKg: z.number().finite().positive(), note: z.string().optional(),
   source: z.enum(['manual', 'apple_health', 'openlyft']), recordedAt: z.string(), createdAt: z.number(), updatedAt: z.number(),
 });
 export const TrainingDaySummarySchema = z.object({
@@ -129,27 +139,161 @@ export interface ImportBackupResult {
   syncPending?: boolean;
 }
 
+export interface TableImportPreview {
+  incoming: number;
+  added: number;
+  updated: number;
+  skippedOlder: number;
+}
+
+export interface BackupImportPreview {
+  version: 1 | 2;
+  exportedAt: number;
+  mode: 'merge' | 'replace';
+  foodLogs: TableImportPreview;
+  foodsCache: TableImportPreview;
+  customRecipes: TableImportPreview;
+  userGoals: TableImportPreview;
+  weightLogs: TableImportPreview;
+  pinnedFoods: TableImportPreview;
+}
+
+function getBackupRowTimestamp(row: {
+  updatedAt?: number;
+  createdAt?: number;
+  pinnedAt?: number;
+}): number {
+  return Math.max(row.updatedAt ?? 0, row.createdAt ?? 0, row.pinnedAt ?? 0);
+}
+
+function measureStringBytes(str: string): number {
+  if (typeof TextEncoder !== 'undefined') {
+    return new TextEncoder().encode(str).byteLength;
+  }
+  return str.length * 2;
+}
+
+function parseAndValidateBackup(rawJson: string): OpenCaloryBackup {
+  if (typeof rawJson === 'string' && measureStringBytes(rawJson) > MAX_BACKUP_BYTES) {
+    throw new Error('Backup file exceeds the 25 MB maximum size limit.');
+  }
+  let parsed: unknown;
+  try {
+    parsed = typeof rawJson === 'string' ? JSON.parse(rawJson) : rawJson;
+  } catch (err) {
+    throw new Error(`Failed to parse backup JSON: ${err instanceof Error ? err.message : String(err)}`);
+  }
+  return OpenCaloryBackupSchema.parse(parsed);
+}
+
+export function recordBackupExportTimestamp(nowMs = Date.now()): void {
+  try {
+    if (typeof window !== 'undefined' && window.localStorage) {
+      window.localStorage.setItem(LAST_BACKUP_STORAGE_KEY, String(nowMs));
+    }
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export function getLastBackupTimestamp(): number | null {
+  try {
+    if (typeof window === 'undefined' || !window.localStorage) return null;
+    const raw = window.localStorage.getItem(LAST_BACKUP_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = Number(raw);
+    return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+export function isBackupReminderDue(nowMs = Date.now()): boolean {
+  const last = getLastBackupTimestamp();
+  if (last === null) return false;
+  return nowMs - last >= BACKUP_REMINDER_INTERVAL_MS;
+}
+
 export async function exportBackupJson(): Promise<string> {
   const [foodLogs, foodsCache, customRecipes, userGoals, weightLogs, pinnedFoods] = await Promise.all([
     db.foodLogs.toArray(), db.foodsCache.toArray(), db.customRecipes.toArray(),
     db.userGoals.toArray(), db.weightLogs.toArray(), db.pinnedFoods.toArray(),
   ]);
+  const exportedAt = Date.now();
+  recordBackupExportTimestamp(exportedAt);
   return JSON.stringify({
-    version: 2, exportedAt: Date.now(),
+    version: 2, exportedAt,
     tables: { foodLogs, foodsCache, customRecipes, userGoals, weightLogs, pinnedFoods },
   } satisfies OpenCaloryBackupV2, null, 2);
 }
 
-export async function importBackupJson(rawJson: string, mode: 'replace' | 'merge'): Promise<ImportBackupResult> {
-  let parsed: unknown;
-  try { parsed = typeof rawJson === 'string' ? JSON.parse(rawJson) : rawJson; }
-  catch (err) { throw new Error(`Failed to parse backup JSON: ${err instanceof Error ? err.message : String(err)}`); }
+async function computeTableMergePreview<
+  T extends { id: string; updatedAt?: number; createdAt?: number; pinnedAt?: number },
+>(
+  incoming: T[],
+  existingList: T[],
+  mode: 'merge' | 'replace',
+  strictGreater = false
+): Promise<TableImportPreview> {
+  if (mode === 'replace') {
+    return { incoming: incoming.length, added: incoming.length, updated: 0, skippedOlder: 0 };
+  }
+  const byId = new Map(existingList.map((r) => [r.id, r]));
+  let added = 0;
+  let updated = 0;
+  let skippedOlder = 0;
+  for (const row of incoming) {
+    const existing = byId.get(row.id);
+    if (!existing) {
+      added += 1;
+      continue;
+    }
+    const incTs = getBackupRowTimestamp(row);
+    const curTs = getBackupRowTimestamp(existing);
+    const shouldWrite = strictGreater ? incTs > curTs : incTs >= curTs;
+    if (shouldWrite) updated += 1;
+    else skippedOlder += 1;
+  }
+  return { incoming: incoming.length, added, updated, skippedOlder };
+}
 
-  const validated = OpenCaloryBackupSchema.parse(parsed);
+export async function previewBackupImport(
+  rawJson: string,
+  mode: 'replace' | 'merge'
+): Promise<BackupImportPreview> {
+  const validated = parseAndValidateBackup(rawJson);
   const { foodLogs, foodsCache, customRecipes, userGoals } = validated.tables;
   const weightLogs = validated.version === 2 ? validated.tables.weightLogs : [];
   const pinnedFoods = validated.version === 2 ? validated.tables.pinnedFoods : [];
-  const importedCounts = { foodLogs: foodLogs.length, foodsCache: foodsCache.length, customRecipes: customRecipes.length, userGoals: 0, weightLogs: 0, pinnedFoods: pinnedFoods.length };
+
+  const [exLogs, exFoods, exRecipes, exGoals, exWeights, exPins] = await Promise.all([
+    db.foodLogs.toArray(),
+    db.foodsCache.toArray(),
+    db.customRecipes.toArray(),
+    db.userGoals.toArray(),
+    db.weightLogs.toArray(),
+    db.pinnedFoods.toArray(),
+  ]);
+
+  return {
+    version: validated.version,
+    exportedAt: validated.exportedAt,
+    mode,
+    foodLogs: await computeTableMergePreview(foodLogs, exLogs, mode),
+    foodsCache: await computeTableMergePreview(foodsCache, exFoods, mode),
+    customRecipes: await computeTableMergePreview(customRecipes, exRecipes, mode),
+    userGoals: await computeTableMergePreview(userGoals, exGoals, mode, true),
+    weightLogs: await computeTableMergePreview(weightLogs, exWeights, mode, true),
+    pinnedFoods: await computeTableMergePreview(pinnedFoods, exPins, mode),
+  };
+}
+
+export async function importBackupJson(rawJson: string, mode: 'replace' | 'merge'): Promise<ImportBackupResult> {
+  const validated = parseAndValidateBackup(rawJson);
+  const { foodLogs, foodsCache, customRecipes, userGoals } = validated.tables;
+  const weightLogs = validated.version === 2 ? validated.tables.weightLogs : [];
+  const pinnedFoods = validated.version === 2 ? validated.tables.pinnedFoods : [];
+  const importedCounts = { foodLogs: 0, foodsCache: 0, customRecipes: 0, userGoals: 0, weightLogs: 0, pinnedFoods: 0 };
 
   const allTables = [db.foodLogs, db.foodsCache, db.customRecipes, db.userGoals, db.weightLogs, db.pinnedFoods, db.tombstones];
   await db.transaction('rw', allTables, async () => {
@@ -161,13 +305,41 @@ export async function importBackupJson(rawJson: string, mode: 'replace' | 'merge
       if (userGoals.length) await db.userGoals.bulkPut(userGoals as UserGoals[]);
       if (weightLogs.length) await db.weightLogs.bulkPut(weightLogs as WeightLogEntry[]);
       if (pinnedFoods.length) await db.pinnedFoods.bulkPut(pinnedFoods as PinnedFood[]);
+      importedCounts.foodLogs = foodLogs.length;
+      importedCounts.foodsCache = foodsCache.length;
+      importedCounts.customRecipes = customRecipes.length;
       importedCounts.userGoals = userGoals.length;
       importedCounts.weightLogs = weightLogs.length;
+      importedCounts.pinnedFoods = pinnedFoods.length;
     } else {
-      if (foodLogs.length) await db.foodLogs.bulkPut(foodLogs as FoodLogEntry[]);
-      if (foodsCache.length) await db.foodsCache.bulkPut(foodsCache as FoodItem[]);
-      if (customRecipes.length) await db.customRecipes.bulkPut(customRecipes as CustomRecipe[]);
-      if (pinnedFoods.length) await db.pinnedFoods.bulkPut(pinnedFoods as PinnedFood[]);
+      for (const row of foodLogs) {
+        const existing = await db.foodLogs.get(row.id);
+        if (!existing || getBackupRowTimestamp(row) >= getBackupRowTimestamp(existing)) {
+          await db.foodLogs.put(row as FoodLogEntry);
+          importedCounts.foodLogs++;
+        }
+      }
+      for (const row of foodsCache) {
+        const existing = await db.foodsCache.get(row.id);
+        if (!existing || getBackupRowTimestamp(row) >= getBackupRowTimestamp(existing)) {
+          await db.foodsCache.put(row as FoodItem);
+          importedCounts.foodsCache++;
+        }
+      }
+      for (const row of customRecipes) {
+        const existing = await db.customRecipes.get(row.id);
+        if (!existing || getBackupRowTimestamp(row) >= getBackupRowTimestamp(existing)) {
+          await db.customRecipes.put(row as CustomRecipe);
+          importedCounts.customRecipes++;
+        }
+      }
+      for (const row of pinnedFoods) {
+        const existing = await db.pinnedFoods.get(row.id);
+        if (!existing || getBackupRowTimestamp(row) >= getBackupRowTimestamp(existing)) {
+          await db.pinnedFoods.put(row as PinnedFood);
+          importedCounts.pinnedFoods++;
+        }
+      }
       for (const g of userGoals) {
         const existing = await db.userGoals.get(g.id);
         if (!existing || g.updatedAt > existing.updatedAt) { await db.userGoals.put(g as UserGoals); importedCounts.userGoals++; }
