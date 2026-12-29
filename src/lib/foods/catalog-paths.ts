@@ -72,6 +72,10 @@ function buildCatalogUrl(manifest: CatalogManifest, isBundledPublic: boolean): s
   if (!isBundledPublic) {
     return '/api/foods/catalog';
   }
+  const externalCatalogUrl = process.env.NEXT_PUBLIC_CATALOG_URL?.trim();
+  if (externalCatalogUrl && /^https?:\/\//i.test(externalCatalogUrl)) {
+    return externalCatalogUrl;
+  }
   const safeHash = manifest.sha256.replace(/[^a-f0-9]/gi, '').slice(0, 12);
   return safeHash
     ? `/data/${CATALOG_GZIP_FILENAME}?v=${safeHash.toLowerCase()}`

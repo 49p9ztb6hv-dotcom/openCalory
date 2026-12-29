@@ -40,6 +40,24 @@ export async function GET(request: NextRequest) {
     );
   }
 
+  // Serve bundled public catalog statically (or via configured CDN) to avoid
+  // streaming 21 MB through a serverless function on every client download.
+  if (active.isBundledPublic) {
+    const targetPath =
+      active.manifest?.catalogUrl ||
+      process.env.NEXT_PUBLIC_CATALOG_URL?.trim() ||
+      '/data/food-catalog.db.gz';
+    const targetUrl = /^https?:\/\//i.test(targetPath)
+      ? targetPath
+      : new URL(targetPath, request.url);
+    return NextResponse.redirect(targetUrl, {
+      status: 307,
+      headers: {
+        'Cache-Control': 'public, max-age=3600',
+      },
+    });
+  }
+
   const [fileStat, etag] = await Promise.all([
     fsp.stat(active.path),
     resolveEtag(active.path, active.manifest?.sha256),

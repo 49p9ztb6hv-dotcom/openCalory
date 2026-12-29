@@ -427,31 +427,59 @@ describe('server-catalog', () => {
       expect(fallbackBody.catalogUrl).toMatch(/^\/data\/food-catalog\.db\.gz\?v=[a-f0-9]{12}$/);
     });
 
-    it('GET /api/foods/catalog streams gzipped catalog with ETag/Content-Length and returns 304 on If-None-Match', async () => {
-      const manifest = await getActiveCatalogManifest();
-      expect(manifest).not.toBeNull();
+    it('GET /api/foods/catalog 307-redirects for bundled public catalog and streams external FOOD_CATALOG_DIR with ETag/304', async () => {
+      const bundledManifest = await getActiveCatalogManifest();
+      expect(bundledManifest).not.toBeNull();
+
+      const bundledReq = new NextRequest('http://localhost:3000/api/foods/catalog');
+      const bundledRes = await getCatalogRoute(bundledReq);
+      expect(bundledRes.status).toBe(307);
+      expect(bundledRes.headers.get('location')).toContain('/data/food-catalog.db.gz');
+
+      // External FOOD_CATALOG_DIR override continues streaming gzip with ETag/304
+      const ext = await buildTempCatalogDir([
+        {
+          id: 'catalog:custom:stream-test',
+          barcode: null,
+          source: 'catalog',
+          sourceProvider: 'custom',
+          accuracyTier: 1,
+          region: 'US',
+          category: 'Fruit',
+          name: 'Pear, Raw',
+          basis: 'per100g',
+          servingSize: 100,
+          servingUnit: 'g',
+          nutrientsPerBasis: { calories: 57, protein: 0.4, carbs: 15, fat: 0.1, fiber: 3.1 },
+          micronutrientsPerBasis: {},
+          updatedAt: 0,
+        },
+      ]);
+      tempDirs.push(ext.dir);
+      process.env.FOOD_CATALOG_DIR = ext.dir;
+      resetServerCatalogCache();
 
       const req = new NextRequest('http://localhost:3000/api/foods/catalog');
       const res = await getCatalogRoute(req);
       expect(res.status).toBe(200);
       expect(res.headers.get('content-type')).toBe('application/gzip');
-      expect(res.headers.get('etag')).toBe(`"${manifest!.sha256}"`);
+      expect(res.headers.get('etag')).toBe(`"${ext.manifest.sha256}"`);
       expect(res.headers.get('cache-control')).toBe('public, max-age=3600');
-      expect(Number(res.headers.get('content-length'))).toBe(manifest!.gzipBytes);
+      expect(Number(res.headers.get('content-length'))).toBe(ext.manifest.gzipBytes);
 
       const buf = Buffer.from(await res.arrayBuffer());
-      expect(buf.byteLength).toBe(manifest!.gzipBytes);
+      expect(buf.byteLength).toBe(ext.manifest.gzipBytes);
       // Gzip magic bytes 0x1f 0x8b
       expect(buf[0]).toBe(0x1f);
       expect(buf[1]).toBe(0x8b);
 
       // Conditional GET with matching ETag -> 304 Not Modified
       const req304 = new NextRequest('http://localhost:3000/api/foods/catalog', {
-        headers: { 'if-none-match': `"${manifest!.sha256}"` },
+        headers: { 'if-none-match': `"${ext.manifest.sha256}"` },
       });
       const res304 = await getCatalogRoute(req304);
       expect(res304.status).toBe(304);
-      expect(res304.headers.get('etag')).toBe(`"${manifest!.sha256}"`);
+      expect(res304.headers.get('etag')).toBe(`"${ext.manifest.sha256}"`);
     });
   });
 });

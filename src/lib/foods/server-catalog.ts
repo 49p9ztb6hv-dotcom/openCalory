@@ -95,9 +95,9 @@ function createFastSearchState(client: Client, dbPath: string | null): FastSearc
           : undefined;
       if (sqliteMod?.DatabaseSync) {
         sqliteDb = new sqliteMod.DatabaseSync(dbPath, { readOnly: true });
-        sqliteDb.exec('PRAGMA query_only = ON; PRAGMA temp_store = MEMORY; PRAGMA cache_size = -64000;');
+        sqliteDb.exec('PRAGMA query_only = ON; PRAGMA temp_store = MEMORY; PRAGMA cache_size = -8000;');
         try {
-          sqliteDb.exec('PRAGMA mmap_size = 268435456;');
+          sqliteDb.exec('PRAGMA mmap_size = 33554432;');
         } catch {
           // Ignore mmap unsupported environments
         }
@@ -234,6 +234,14 @@ async function ensureDecompressedDbPath(
 }
 
 export function resetServerCatalogCache(): void {
+  if (fastSearchState?.sqliteDb) {
+    try {
+      fastSearchState.sqliteDb.close();
+    } catch {
+      // Ignore close errors during reset
+    }
+  }
+  fastSearchState = null;
   if (cachedClient) {
     try {
       cachedClient.close();
@@ -269,8 +277,8 @@ async function getCatalogClient(): Promise<Client | null> {
     const client = createClient({ url: `file:${normalizedPath}` });
     await client.execute('PRAGMA query_only = ON');
     await client.execute('PRAGMA temp_store = MEMORY');
-    await client.execute('PRAGMA cache_size = -64000');
-    await client.execute('PRAGMA mmap_size = 268435456').catch(() => undefined);
+    await client.execute('PRAGMA cache_size = -8000');
+    await client.execute('PRAGMA mmap_size = 33554432').catch(() => undefined);
 
     // Warm the Rust-WASM FTS5 candidate ranker in the background/before first search;
     // falls back transparently to TypeScript if the .wasm binary is unavailable.
