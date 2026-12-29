@@ -11,7 +11,10 @@ import {
 } from '@/lib/db/backup';
 import { escapeCsvCell } from '@/lib/db/csv-export';
 import { wipeAllDeviceData } from '@/lib/db/wipe-data';
-import { setCloudSyncEnabledForTests } from '@/lib/db/cloud-sync';
+import {
+  flushPendingMutationsForTests,
+  setCloudSyncEnabledForTests,
+} from '@/lib/db/cloud-sync';
 import type { FoodLogEntry } from '@/types/nutrition';
 
 function makeLog(overrides: Partial<FoodLogEntry> & { id: string }): FoodLogEntry {
@@ -145,5 +148,46 @@ describe('Task 10: Dexie recovery, backup LWW preview, CSV whitespace injection,
     expect(localStorage.getItem('opencalory_dirty_sync')).toBeNull();
     expect(localStorage.getItem('opencalory_last_backup_at')).toBeNull();
     expect(localStorage.getItem('unrelated_key')).toBe('keep');
+  });
+
+  it('does NOT send central DB clear mutations when includeServer is false, even with cloud sync enabled', async () => {
+    await db.foodLogs.put(makeLog({ id: 'keep-on-server-1' }));
+    setCloudSyncEnabledForTests(true);
+
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ ok: true, configured: true, mode: 'sqlite', label: 'SQLite', counts: {} }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      })
+    );
+    vi.stubGlobal('fetch', fetchMock);
+
+    const localOnlyResult = await wipeAllDeviceData({ includeServer: false });
+    await flushPendingMutationsForTests();
+
+    expect(localOnlyResult.localCleared).toBe(true);
+    expect(localOnlyResult.serverCleared).toBe(false);
+    expect(await db.foodLogs.count()).toBe(0);
+
+    const syncCalls = fetchMock.mock.calls.filter(
+      ([url]) => typeof url === 'string' && url.includes('/api/db/sync')
+    );
+    expect(syncCalls).toHaveLength(0);
+
+    // When includeServer is explicitly true, send a replace sync
+    fetchMock.mockClear();
+    const withServerResult = await wipeAllDeviceData({ includeServer: true });
+    await flushPendingMutationsForTests();
+
+    expect(withServerResult.serverCleared).toBe(true);
+    const replaceCalls = fetchMock.mock.calls.filter(
+      ([url]) => typeof url === 'string' && url.includes('/api/db/sync')
+    );
+    expect(replaceCalls).toHaveLength(1);
+    const init = replaceCalls[0]?.[1] as { body?: string } | undefined;
+    expect(JSON.parse(init?.body ?? '{}')).toMatchObject({
+      action: 'sync',
+      mode: 'replace',
+    });
   });
 });

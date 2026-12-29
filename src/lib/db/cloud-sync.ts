@@ -183,6 +183,16 @@ export const isCloudSyncEnabled = (): boolean =>
   !isLocalOnlyMode() && (forceEnableInTests || (typeof window !== 'undefined' && process.env.NODE_ENV !== 'test'));
 export const isHydratingCentralDb = (): boolean => isHydratingFromServer;
 
+export async function runWithoutCloudSync<T>(fn: () => Promise<T>): Promise<T> {
+  const prev = isHydratingFromServer;
+  isHydratingFromServer = true;
+  try {
+    return await fn();
+  } finally {
+    isHydratingFromServer = prev;
+  }
+}
+
 export function pushMutationToCentralDb(payload: {
   table: CentralTableName; op: 'put' | 'delete' | 'clear';
   values?: unknown[]; keys?: string[]; deletedAt?: number;

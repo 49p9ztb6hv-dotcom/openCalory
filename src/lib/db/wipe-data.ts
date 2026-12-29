@@ -2,6 +2,7 @@ import { db } from './opencalory-db';
 import {
   broadcastSyncEvent,
   isCloudSyncEnabled,
+  runWithoutCloudSync,
   syncWithCentralDb,
 } from './cloud-sync';
 import { useLoggerStore } from '@/stores/logger-store';
@@ -58,8 +59,10 @@ export async function wipeAllDeviceData(
     db.trainingDays,
   ];
 
-  await db.transaction('rw', allTables, async () => {
-    await Promise.all(allTables.map((table) => table.clear()));
+  await runWithoutCloudSync(async () => {
+    await db.transaction('rw', allTables, async () => {
+      await Promise.all(allTables.map((table) => table.clear()));
+    });
   });
 
   let serverCleared = false;
