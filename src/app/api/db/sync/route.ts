@@ -210,6 +210,9 @@ async function handlePost(request: Request) {
         totalChunks,
         tables: body.tables ?? {},
       });
+      if (mode === 'replace' && result.committed) {
+        recordSecurityAuditEvent('sync_replace', { status: 200 });
+      }
       const status = getServerDbStatus();
       return NextResponse.json(
         { ok: true, ...status, ...result },
