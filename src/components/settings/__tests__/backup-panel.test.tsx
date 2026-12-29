@@ -112,6 +112,7 @@ describe('BackupPanel', () => {
   it('shows merge preview diff modal and imports valid backup file in merge mode', async () => {
     vi.spyOn(backupModule, 'previewBackupImport').mockResolvedValue({
       version: 2,
+      exportedAt: 1000,
       mode: 'merge',
       foodLogs: { incoming: 6, added: 5, updated: 0, skippedOlder: 1 },
       foodsCache: { incoming: 2, added: 2, updated: 0, skippedOlder: 0 },
