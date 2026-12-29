@@ -29,6 +29,7 @@ describe('Task 12: AI Meal Ideas ("Fill My Remaining Macros")', () => {
   beforeEach(async () => {
     process.env = { ...originalEnv };
     delete process.env.SYNC_ACCESS_KEY;
+    process.env.ALLOW_UNAUTHENTICATED_SELFHOST = 'true';
     clearAiRuntimeCaches();
     await db.delete();
     await db.open();

@@ -78,6 +78,7 @@ export function pushMutationToCentralDb(payload: {
         ...(controller ? { signal: controller.signal } : {}),
       });
       if (res.status === 401) { lsSet(DIRTY_SYNC_KEY, '1'); useLoggerStore.getState().setSyncAuthLocked(true); return; }
+      if (res.status === 403) { return; }
       if (!res.ok) { lsSet(DIRTY_SYNC_KEY, '1'); return; }
       if (useLoggerStore.getState().syncAuthLocked) useLoggerStore.getState().setSyncAuthLocked(false);
     } catch { lsSet(DIRTY_SYNC_KEY, '1'); }
@@ -188,6 +189,22 @@ async function runSyncWithCentralDb(dbInstance: OpenCaloryDB, options?: { forceP
       if (timeoutId !== null) clearTimeout(timeoutId);
     }
     if (res.status === 401) { lsSet(DIRTY_SYNC_KEY, '1'); useLoggerStore.getState().setSyncAuthLocked(true); throw new SyncAuthError(); }
+    if (res.status === 403) {
+      let bodyCode: string | undefined;
+      try {
+        bodyCode = ((await res.json()) as { code?: string }).code;
+      } catch {
+        // ignore parse errors
+      }
+      if (bodyCode === 'SYNC_KEY_REQUIRED') {
+        const c = await Promise.all(ALL_DEXIE_TABLES.map((t) => dbInstance[t].count()));
+        return {
+          ok: true, configured: false, mode: 'vercel-ephemeral', label: 'Local Browser Only (Set SYNC_ACCESS_KEY to enable sync)',
+          counts: { foodLogs: c[0], foodsCache: c[1], customRecipes: c[2], userGoals: c[3], weightLogs: c[4], pinnedFoods: c[5], tombstones: c[6] },
+          syncedAt: Date.now(),
+        };
+      }
+    }
     if (!res.ok) { lsSet(DIRTY_SYNC_KEY, '1'); throw new Error(`Central DB sync failed (${res.status})`); }
     data = (await res.json()) as SyncApiResponse;
     if (!data.ok) { lsSet(DIRTY_SYNC_KEY, '1'); throw new Error(data.error || 'Central DB sync returned an error'); }
@@ -210,6 +227,22 @@ async function runSyncWithCentralDb(dbInstance: OpenCaloryDB, options?: { forceP
       if (timeoutId !== null) clearTimeout(timeoutId);
     }
     if (res.status === 401) { useLoggerStore.getState().setSyncAuthLocked(true); throw new SyncAuthError(); }
+    if (res.status === 403) {
+      let bodyCode: string | undefined;
+      try {
+        bodyCode = ((await res.json()) as { code?: string }).code;
+      } catch {
+        // ignore parse errors
+      }
+      if (bodyCode === 'SYNC_KEY_REQUIRED') {
+        const c = await Promise.all(ALL_DEXIE_TABLES.map((t) => dbInstance[t].count()));
+        return {
+          ok: true, configured: false, mode: 'vercel-ephemeral', label: 'Local Browser Only (Set SYNC_ACCESS_KEY to enable sync)',
+          counts: { foodLogs: c[0], foodsCache: c[1], customRecipes: c[2], userGoals: c[3], weightLogs: c[4], pinnedFoods: c[5], tombstones: c[6] },
+          syncedAt: Date.now(),
+        };
+      }
+    }
     if (!res.ok) throw new Error(`Central DB fetch failed (${res.status})`);
     data = (await res.json()) as SyncApiResponse;
     if (!data.ok) throw new Error(data.error || 'Central DB fetch returned an error');

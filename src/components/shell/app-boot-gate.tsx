@@ -151,8 +151,14 @@ export function AppBootGate({ children, forceGate = false }: AppBootGateProps) {
               const bgData = (await res.json()) as {
                 authRequired?: boolean;
                 authenticated?: boolean;
+                unconfiguredLock?: boolean;
               };
-              if (isMountedRef.current && bgData.authRequired && !bgData.authenticated) {
+              if (
+                isMountedRef.current &&
+                bgData.authRequired &&
+                !bgData.authenticated &&
+                !bgData.unconfiguredLock
+              ) {
                 clearBootVerifiedMarker();
                 useLoggerStore.getState().setSyncAuthLocked(true);
                 setStatusLabel("Passphrase Required");
@@ -218,12 +224,13 @@ export function AppBootGate({ children, forceGate = false }: AppBootGateProps) {
         const data = (await res.json()) as {
           authRequired?: boolean;
           authenticated?: boolean;
+          unconfiguredLock?: boolean;
         };
 
         await waitMinHold();
         if (!isMountedRef.current) return;
 
-        if (data.authRequired && !data.authenticated) {
+        if (data.authRequired && !data.authenticated && !data.unconfiguredLock) {
           clearBootVerifiedMarker();
           useLoggerStore.getState().setSyncAuthLocked(true);
           setStatusLabel("Passphrase Required");
@@ -232,7 +239,13 @@ export function AppBootGate({ children, forceGate = false }: AppBootGateProps) {
         }
 
         useLoggerStore.getState().setSyncAuthLocked(false);
-        revealApp(data.authRequired ? "Cloud Sync Verified" : "Ready");
+        revealApp(
+          data.unconfiguredLock
+            ? "Local Workspace Ready"
+            : data.authRequired
+              ? "Cloud Sync Verified"
+              : "Ready"
+        );
       } catch {
         clearTimeout(timeoutId);
         await waitMinHold();

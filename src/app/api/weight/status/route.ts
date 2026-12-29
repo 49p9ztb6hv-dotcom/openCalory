@@ -1,13 +1,15 @@
 import { NextResponse } from 'next/server';
-import { NO_STORE_HEADERS } from '@/lib/auth/sync-auth';
+import { NO_STORE_HEADERS, requireSyncAuth } from '@/lib/auth/sync-auth';
 import { requireNotServerLocalOnly } from '@/lib/config/server-local-only';
 import { getShortcutSyncStatus } from '@/lib/db/server-db';
 
 export const dynamic = 'force-dynamic';
 
-export async function GET() {
+export async function GET(request?: Request) {
   const localOnlyError = requireNotServerLocalOnly();
   if (localOnlyError) return localOnlyError;
+  const authError = requireSyncAuth(request);
+  if (authError) return authError;
   const configured = Boolean(process.env.SHORTCUT_API_KEY?.trim());
   let connected = false;
   let lastSyncedAt: string | null = null;

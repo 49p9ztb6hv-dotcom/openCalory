@@ -17,9 +17,11 @@ import { GET, POST } from '@/app/api/db/sync/route';
 
 describe('/api/db/sync error logging', () => {
   const originalSyncAccessKey = process.env.SYNC_ACCESS_KEY;
+  const originalAllowUnauth = process.env.ALLOW_UNAUTHENTICATED_SELFHOST;
 
   beforeEach(() => {
     delete process.env.SYNC_ACCESS_KEY;
+    process.env.ALLOW_UNAUTHENTICATED_SELFHOST = 'true';
     vi.clearAllMocks();
     mockGetServerDbStatus.mockReturnValue({
       configured: true,
@@ -33,6 +35,11 @@ describe('/api/db/sync error logging', () => {
       delete process.env.SYNC_ACCESS_KEY;
     } else {
       process.env.SYNC_ACCESS_KEY = originalSyncAccessKey;
+    }
+    if (originalAllowUnauth === undefined) {
+      delete process.env.ALLOW_UNAUTHENTICATED_SELFHOST;
+    } else {
+      process.env.ALLOW_UNAUTHENTICATED_SELFHOST = originalAllowUnauth;
     }
     vi.restoreAllMocks();
   });

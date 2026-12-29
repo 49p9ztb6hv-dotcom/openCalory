@@ -12,6 +12,20 @@ function getSyncAccessKey(): string {
   return process.env.SYNC_ACCESS_KEY?.trim() ?? '';
 }
 
+function parseBoolEnv(raw: string | undefined): boolean {
+  if (!raw) return false;
+  const normalized = raw.trim().toLowerCase();
+  return normalized === 'true' || normalized === '1' || normalized === 'yes';
+}
+
+export function isUnauthenticatedSelfhostAllowed(): boolean {
+  return parseBoolEnv(process.env.ALLOW_UNAUTHENTICATED_SELFHOST);
+}
+
+export function isSyncServerLockedUnconfigured(): boolean {
+  return !isSyncAuthConfigured() && !isUnauthenticatedSelfhostAllowed();
+}
+
 function timingSafeEqualStrings(a: string, b: string, hmacKey: string): boolean {
   const digestA = crypto.createHmac('sha256', hmacKey).update(a, 'utf8').digest();
   const digestB = crypto.createHmac('sha256', hmacKey).update(b, 'utf8').digest();
@@ -107,7 +121,7 @@ function extractBearerToken(authHeader: string | null): string | null {
 
 export function isSyncRequestAuthenticated(request?: Request): boolean {
   if (!isSyncAuthConfigured()) {
-    return true;
+    return isUnauthenticatedSelfhostAllowed();
   }
   if (!request) {
     return false;
@@ -130,6 +144,18 @@ export function isSyncRequestAuthenticated(request?: Request): boolean {
 }
 
 export function requireSyncAuth(request?: Request): NextResponse | null {
+  if (isSyncServerLockedUnconfigured()) {
+    return NextResponse.json(
+      {
+        ok: false,
+        error:
+          'Server sync and AI routes are locked until SYNC_ACCESS_KEY is configured (or set ALLOW_UNAUTHENTICATED_SELFHOST=true for private LAN use).',
+        code: 'SYNC_KEY_REQUIRED',
+        authRequired: true,
+      },
+      { status: 403, headers: NO_STORE_HEADERS }
+    );
+  }
   if (isSyncRequestAuthenticated(request)) {
     return null;
   }

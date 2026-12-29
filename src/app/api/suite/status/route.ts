@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { NO_STORE_HEADERS } from '@/lib/auth/sync-auth';
+import { NO_STORE_HEADERS, requireSyncAuth } from '@/lib/auth/sync-auth';
 import { getSuiteBridgeKeySource } from '@/lib/auth/shortcut-auth';
 import { isServerLocalOnlyEnv } from '@/lib/config/local-only';
 import { detectSharedOpenLyftDb, getAllTrainingDays } from '@/lib/db/server-db';
@@ -7,11 +7,14 @@ import type { SuiteBridgeStatus } from '@/types/nutrition';
 
 export const dynamic = 'force-dynamic';
 
-export async function GET(): Promise<NextResponse> {
+export async function GET(request?: Request): Promise<NextResponse> {
   if (isServerLocalOnlyEnv()) {
     const body: SuiteBridgeStatus = { configured: false, mode: 'file-only' };
     return NextResponse.json(body, { status: 200, headers: NO_STORE_HEADERS });
   }
+
+  const authError = requireSyncAuth(request);
+  if (authError) return authError;
 
   let trainingDaysCount = 0;
   try {

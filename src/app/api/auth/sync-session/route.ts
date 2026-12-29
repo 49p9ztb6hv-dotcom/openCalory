@@ -6,6 +6,7 @@ import {
   createSyncSessionToken,
   isSyncAuthConfigured,
   isSyncRequestAuthenticated,
+  isSyncServerLockedUnconfigured,
   verifyPassphrase,
 } from '@/lib/auth/sync-auth';
 import {
@@ -30,11 +31,12 @@ export async function GET(request?: Request) {
 }
 
 async function handleGet(request?: Request) {
-  const authRequired = isSyncAuthConfigured();
+  const unconfiguredLock = isSyncServerLockedUnconfigured();
+  const authRequired = isSyncAuthConfigured() || unconfiguredLock;
   const authenticated = isSyncRequestAuthenticated(request);
 
   return NextResponse.json(
-    { authRequired, authenticated },
+    { authRequired, authenticated, unconfiguredLock },
     { status: 200, headers: NO_STORE_HEADERS }
   );
 }
@@ -50,9 +52,23 @@ async function handlePost(request: Request) {
     return invalidOriginResponse();
   }
 
+  if (isSyncServerLockedUnconfigured()) {
+    return NextResponse.json(
+      {
+        ok: false,
+        error: 'SYNC_ACCESS_KEY is not configured on this server',
+        code: 'SYNC_KEY_REQUIRED',
+        authRequired: true,
+        authenticated: false,
+        unconfiguredLock: true,
+      },
+      { status: 403, headers: NO_STORE_HEADERS }
+    );
+  }
+
   if (!isSyncAuthConfigured()) {
     return NextResponse.json(
-      { ok: true, authRequired: false, authenticated: true },
+      { ok: true, authRequired: false, authenticated: true, unconfiguredLock: false },
       { status: 200, headers: NO_STORE_HEADERS }
     );
   }
@@ -113,9 +129,10 @@ async function handleDelete(request?: Request) {
     return invalidOriginResponse();
   }
 
-  const authRequired = isSyncAuthConfigured();
+  const unconfiguredLock = isSyncServerLockedUnconfigured();
+  const authRequired = isSyncAuthConfigured() || unconfiguredLock;
   const response = NextResponse.json(
-    { ok: true, authRequired, authenticated: !authRequired },
+    { ok: true, authRequired, authenticated: !authRequired, unconfiguredLock },
     { status: 200, headers: NO_STORE_HEADERS }
   );
   response.cookies.set(SYNC_SESSION_COOKIE, '', {
