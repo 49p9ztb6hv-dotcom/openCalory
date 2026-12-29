@@ -21,7 +21,7 @@ const ORIGINAL_ENV = { ...process.env };
 
 beforeEach(async () => {
   resetServerDbForTests();
-  process.env = { ...ORIGINAL_ENV };
+  process.env = { ...ORIGINAL_ENV, ALLOW_UNAUTHENTICATED_SELFHOST: 'true' };
   delete process.env.OPENSUITE_BRIDGE_KEY;
   delete process.env.SHORTCUT_API_KEY;
   delete process.env.LOCAL_ONLY;

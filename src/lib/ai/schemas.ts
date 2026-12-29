@@ -47,14 +47,6 @@ const defaultZeroBoundedNonNegative = (max: number) =>
     z.number().finite().nonnegative().max(max)
   );
 
-const defaultZeroNonNegativeNumber = z.preprocess(
-  (val) => {
-    const coerced = coerceFiniteNumberInput(val);
-    return coerced === null || coerced === undefined ? 0 : coerced;
-  },
-  z.number().nonnegative()
-);
-
 const optionalNonNegativeNumber = z.preprocess(
   (val) => {
     const coerced = coerceFiniteNumberInput(val);

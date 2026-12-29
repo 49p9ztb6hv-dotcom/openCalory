@@ -16,8 +16,10 @@ const EMPTY_PAYLOAD = {
 
 describe('GET /api/weight/latest and GET /api/weight/status', () => {
   const originalShortcutKey = process.env.SHORTCUT_API_KEY;
+  const originalAllowUnauth = process.env.ALLOW_UNAUTHENTICATED_SELFHOST;
 
   beforeEach(async () => {
+    process.env.ALLOW_UNAUTHENTICATED_SELFHOST = 'true';
     resetServerDbForTests();
     await applyTableMutation({ table: 'weightLogs', op: 'clear' });
   });
@@ -28,6 +30,11 @@ describe('GET /api/weight/latest and GET /api/weight/status', () => {
       delete process.env.SHORTCUT_API_KEY;
     } else {
       process.env.SHORTCUT_API_KEY = originalShortcutKey;
+    }
+    if (originalAllowUnauth === undefined) {
+      delete process.env.ALLOW_UNAUTHENTICATED_SELFHOST;
+    } else {
+      process.env.ALLOW_UNAUTHENTICATED_SELFHOST = originalAllowUnauth;
     }
     resetServerDbForTests();
   });

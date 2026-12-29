@@ -35,8 +35,10 @@ function makeImportRequest(
 
 describe('POST /api/weight/import & echo-loop prevention', () => {
   const originalShortcutKey = process.env.SHORTCUT_API_KEY;
+  const originalAllowUnauth = process.env.ALLOW_UNAUTHENTICATED_SELFHOST;
 
   beforeEach(async () => {
+    process.env.ALLOW_UNAUTHENTICATED_SELFHOST = 'true';
     resetServerDbForTests();
     await applyTableMutation({ table: 'weightLogs', op: 'clear' });
   });
@@ -47,6 +49,11 @@ describe('POST /api/weight/import & echo-loop prevention', () => {
       delete process.env.SHORTCUT_API_KEY;
     } else {
       process.env.SHORTCUT_API_KEY = originalShortcutKey;
+    }
+    if (originalAllowUnauth === undefined) {
+      delete process.env.ALLOW_UNAUTHENTICATED_SELFHOST;
+    } else {
+      process.env.ALLOW_UNAUTHENTICATED_SELFHOST = originalAllowUnauth;
     }
     resetServerDbForTests();
   });

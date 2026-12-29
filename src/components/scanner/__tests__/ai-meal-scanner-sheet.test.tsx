@@ -16,7 +16,10 @@ import type { FoodItem } from '@/types/nutrition';
 const originalCreateElement = document.createElement.bind(document);
 
 describe('Task 10: AI Meal Scanner Sheet & HITL Review', () => {
+  const originalAllowUnauth = process.env.ALLOW_UNAUTHENTICATED_SELFHOST;
+
   beforeEach(async () => {
+    process.env.ALLOW_UNAUTHENTICATED_SELFHOST = 'true';
     await db.delete();
     await db.open();
     useLoggerStore.setState({
@@ -29,6 +32,11 @@ describe('Task 10: AI Meal Scanner Sheet & HITL Review', () => {
   });
 
   afterEach(() => {
+    if (originalAllowUnauth === undefined) {
+      delete process.env.ALLOW_UNAUTHENTICATED_SELFHOST;
+    } else {
+      process.env.ALLOW_UNAUTHENTICATED_SELFHOST = originalAllowUnauth;
+    }
     cleanup();
     vi.restoreAllMocks();
   });
