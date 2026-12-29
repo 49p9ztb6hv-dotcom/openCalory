@@ -20,13 +20,13 @@ async function handlePost(request: Request) {
   const localOnlyError = requireNotServerLocalOnly();
   if (localOnlyError) return localOnlyError;
 
+  const authError = requireSyncAuth(request);
+  if (authError) return authError;
+
   const guardError = requireJsonMutationGuards(request, {
     allowBearerWithoutOrigin: true,
   });
   if (guardError) return guardError;
-
-  const authError = requireSyncAuth(request);
-  if (authError) return authError;
 
   let body: unknown;
   try {

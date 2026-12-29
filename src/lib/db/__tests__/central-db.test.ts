@@ -73,9 +73,11 @@ const makeGoals = (dailyCalories: number, updatedAt: number): UserGoals => ({
 
 describe('Central Database (Turso / libSQL) & Hybrid Dexie Sync', () => {
   const originalSyncAccessKey = process.env.SYNC_ACCESS_KEY;
+  const originalAllowUnauth = process.env.ALLOW_UNAUTHENTICATED_SELFHOST;
 
   beforeEach(async () => {
     delete process.env.SYNC_ACCESS_KEY;
+    process.env.ALLOW_UNAUTHENTICATED_SELFHOST = 'true';
     useLoggerStore.setState({ syncAuthLocked: false });
     resetServerDbForTests();
     await ensureServerSchema();
@@ -90,6 +92,11 @@ describe('Central Database (Turso / libSQL) & Hybrid Dexie Sync', () => {
       delete process.env.SYNC_ACCESS_KEY;
     } else {
       process.env.SYNC_ACCESS_KEY = originalSyncAccessKey;
+    }
+    if (originalAllowUnauth === undefined) {
+      delete process.env.ALLOW_UNAUTHENTICATED_SELFHOST;
+    } else {
+      process.env.ALLOW_UNAUTHENTICATED_SELFHOST = originalAllowUnauth;
     }
     useLoggerStore.setState({ syncAuthLocked: false });
     setCloudSyncEnabledForTests(false);
@@ -638,6 +645,7 @@ describe('Central Database (Turso / libSQL) & Hybrid Dexie Sync', () => {
       expect(await openStatusRes.json()).toEqual({
         authRequired: false,
         authenticated: true,
+        unconfiguredLock: false,
       });
 
       process.env.SYNC_ACCESS_KEY = 'secret-passphrase';
@@ -648,6 +656,7 @@ describe('Central Database (Turso / libSQL) & Hybrid Dexie Sync', () => {
       expect(await lockedStatusRes.json()).toEqual({
         authRequired: true,
         authenticated: false,
+        unconfiguredLock: false,
       });
 
       const badPassRes = await syncSessionPost(
@@ -692,6 +701,7 @@ describe('Central Database (Turso / libSQL) & Hybrid Dexie Sync', () => {
       expect(await unlockedStatus.json()).toEqual({
         authRequired: true,
         authenticated: true,
+        unconfiguredLock: false,
       });
 
       const cookieSyncRes = await syncGetRoute(

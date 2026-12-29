@@ -9,7 +9,7 @@ import type {
   SyncTombstone,
   TrainingDaySummary,
 } from '@/types/nutrition';
-import { createCentralSyncMiddleware } from './cloud-sync';
+import { createCentralSyncMiddleware, isHydratingCentralDb } from './cloud-sync';
 
 export class OpenCaloryDB extends Dexie {
   foodLogs!: Table<FoodLogEntry, string>;
@@ -37,6 +37,53 @@ export class OpenCaloryDB extends Dexie {
     this.version(3).stores({
       trainingDays: 'id, date, updatedAt',
     });
+    this.version(4)
+      .stores({
+        foodLogs: 'id, date, mealSlot, foodId, createdAt, updatedAt',
+        customRecipes: 'id, name, createdAt, updatedAt',
+      })
+      .upgrade(async (tx) => {
+        await tx
+          .table('foodLogs')
+          .toCollection()
+          .modify((row: { createdAt?: number; updatedAt?: number }) => {
+            if (typeof row.updatedAt !== 'number') {
+              row.updatedAt = typeof row.createdAt === 'number' ? row.createdAt : Date.now();
+            }
+          });
+        await tx
+          .table('customRecipes')
+          .toCollection()
+          .modify((row: { createdAt?: number; updatedAt?: number }) => {
+            if (typeof row.updatedAt !== 'number') {
+              row.updatedAt = typeof row.createdAt === 'number' ? row.createdAt : Date.now();
+            }
+          });
+      });
+
+    this.foodLogs.hook('creating', (_primKey, obj) => {
+      if (!isHydratingCentralDb() && typeof obj.updatedAt !== 'number') {
+        obj.updatedAt = typeof obj.createdAt === 'number' ? obj.createdAt : Date.now();
+      }
+    });
+    this.foodLogs.hook('updating', (mods) => {
+      if (!isHydratingCentralDb() && !('updatedAt' in mods)) {
+        return { updatedAt: Date.now() };
+      }
+      return undefined;
+    });
+    this.customRecipes.hook('creating', (_primKey, obj) => {
+      if (!isHydratingCentralDb() && typeof obj.updatedAt !== 'number') {
+        obj.updatedAt = typeof obj.createdAt === 'number' ? obj.createdAt : Date.now();
+      }
+    });
+    this.customRecipes.hook('updating', (mods) => {
+      if (!isHydratingCentralDb() && !('updatedAt' in mods)) {
+        return { updatedAt: Date.now() };
+      }
+      return undefined;
+    });
+
     this.use(createCentralSyncMiddleware(() => this));
   }
 }

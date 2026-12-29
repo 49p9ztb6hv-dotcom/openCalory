@@ -1,8 +1,10 @@
 import { NextResponse } from 'next/server';
 import { ZodError } from 'zod';
 import {
+  applySyncChunk,
   applyTableMutation,
   getAllCentralTables,
+  getCentralTablesSince,
   getServerDbStatus,
   syncCentralTables,
   type CentralTableName,
@@ -104,7 +106,24 @@ async function handleGet(request?: Request) {
 
   try {
     const status = getServerDbStatus();
-    const data = await getAllCentralTables();
+    let sinceMs: number | undefined;
+    if (request) {
+      try {
+        const rawSince = new URL(request.url).searchParams.get('since');
+        if (rawSince !== null && rawSince.trim() !== '') {
+          const parsed = Number(rawSince);
+          if (Number.isFinite(parsed) && parsed > 0) {
+            sinceMs = Math.floor(parsed);
+          }
+        }
+      } catch {
+        // ignore invalid URLs in tests
+      }
+    }
+    const data =
+      sinceMs !== undefined
+        ? await getCentralTablesSince(sinceMs)
+        : { ...(await getAllCentralTables()), serverTime: Date.now(), incremental: false };
     return NextResponse.json(
       { ok: true, ...status, ...data },
       { status: 200, headers: NO_STORE_HEADERS }
@@ -129,13 +148,13 @@ async function handlePost(request: Request) {
   const localOnlyError = requireNotServerLocalOnly();
   if (localOnlyError) return localOnlyError;
 
+  const authError = requireSyncAuth(request);
+  if (authError) return authError;
+
   const guardError = requireJsonMutationGuards(request, {
     allowBearerWithoutOrigin: true,
   });
   if (guardError) return guardError;
-
-  const authError = requireSyncAuth(request);
-  if (authError) return authError;
 
   try {
     const body = (await request.json()) as Record<string, unknown>;
@@ -174,6 +193,26 @@ async function handlePost(request: Request) {
       const result = await syncCentralTables(tables, mode);
       const status = getServerDbStatus();
 
+      return NextResponse.json(
+        { ok: true, ...status, ...result, serverTime: Date.now() },
+        { status: 200, headers: NO_STORE_HEADERS }
+      );
+    }
+
+    if (body?.action === 'sync_chunk') {
+      const mode = body.mode === 'replace' ? 'replace' : 'merge';
+      const chunkIndex = Number(body.chunkIndex);
+      const totalChunks = Number(body.totalChunks);
+      const replaceSessionId =
+        typeof body.replaceSessionId === 'string' ? body.replaceSessionId : undefined;
+      const result = await applySyncChunk({
+        mode,
+        replaceSessionId,
+        chunkIndex,
+        totalChunks,
+        tables: body.tables ?? {},
+      });
+      const status = getServerDbStatus();
       return NextResponse.json(
         { ok: true, ...status, ...result },
         { status: 200, headers: NO_STORE_HEADERS }
