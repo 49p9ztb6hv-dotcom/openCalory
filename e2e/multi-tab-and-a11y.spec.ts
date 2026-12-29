@@ -24,15 +24,19 @@ test.describe('Multi-tab Dexie sync & accessibility checks', () => {
     for (const route of ['/', '/log', '/recipes', '/trends', '/settings', '/privacy', '/terms']) {
       await page.goto(route);
       await expect(page.locator('h1').first()).toBeVisible();
-      // Optional axe-core pass when @axe-core/playwright is installed
+      // Optional axe-core pass when @axe-core/playwright is installed;
+      // only the module import is caught so real WCAG violations always fail the test.
+      let AxeBuilder: (typeof import('@axe-core/playwright'))['default'] | null = null;
       try {
         const mod = await import('@axe-core/playwright');
-        const AxeBuilder = mod.default;
+        AxeBuilder = mod.default;
+      } catch {
+        // @axe-core/playwright not installed in this environment
+      }
+      if (AxeBuilder) {
         const results = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).analyze();
         const serious = results.violations.filter((v) => v.impact === 'critical' || v.impact === 'serious');
         expect(serious, `Axe violations on ${route}`).toEqual([]);
-      } catch {
-        // @axe-core/playwright not installed locally
       }
     }
   });
