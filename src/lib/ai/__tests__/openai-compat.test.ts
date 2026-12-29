@@ -292,7 +292,7 @@ describe('Task 9: OpenAI-Compatible Client Helper', () => {
   const originalEnv = process.env;
 
   beforeEach(() => {
-    process.env = { ...originalEnv };
+    process.env = { ...originalEnv, ALLOW_UNAUTHENTICATED_SELFHOST: 'true' };
     clearAiRuntimeCaches();
   });
 
@@ -1648,7 +1648,7 @@ describe('Task 9: Route Handlers', () => {
   const originalEnv = process.env;
 
   beforeEach(() => {
-    process.env = { ...originalEnv };
+    process.env = { ...originalEnv, ALLOW_UNAUTHENTICATED_SELFHOST: 'true' };
     clearAiRuntimeCaches();
   });
 
@@ -1796,7 +1796,7 @@ describe('Task 9: Route Handlers', () => {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          imageDataUrl: 'data:image/jpeg;base64,salmon-asparagus',
+          imageDataUrl: 'data:image/jpeg;base64,c2FsbW9uLWFzcGFyYWd1cw==',
           contextPrompt: 'cooked in 1 tsp olive oil',
         }),
       });
@@ -1867,7 +1867,7 @@ describe('Task 9: Route Handlers', () => {
 
       // Verify prompt includes fiber and all 12 micronutrient keys
       const sentBody = JSON.parse(fetchMock.mock.calls[0][1].body as string);
-      const promptText = sentBody.messages[0].content[0].text as string;
+      const promptText = sentBody.messages[0].content as string;
       for (const key of [
         'fiber',
         'sodiumMg',
@@ -2186,7 +2186,7 @@ describe('Task 9: Route Handlers', () => {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          imageDataUrl: 'data:image/jpeg;base64,nutrition-label',
+          imageDataUrl: 'data:image/jpeg;base64,bnV0cml0aW9uLWxhYmVs',
         }),
       });
 

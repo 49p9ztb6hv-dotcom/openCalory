@@ -274,7 +274,9 @@ describe('Task 12: AI Meal Ideas ("Fill My Remaining Macros")', () => {
       // Prompt sent to upstream LLM includes remaining macros and preferencePrompt
       const [, fetchInit] = fetchMock.mock.calls[0];
       const upstreamPayload = JSON.parse(fetchInit.body as string);
-      const promptContent = upstreamPayload.messages[0].content as string;
+      const promptContent = (upstreamPayload.messages as Array<{ content: string }>)
+        .map((m) => m.content)
+        .join('\n');
       expect(promptContent).toContain('500');
       expect(promptContent).toContain('High protein, 10 min prep, use chicken and rice');
 
@@ -334,7 +336,9 @@ describe('Task 12: AI Meal Ideas ("Fill My Remaining Macros")', () => {
 
       const [, fetchInit] = fetchMock.mock.calls[0];
       const upstreamPayload = JSON.parse(fetchInit.body as string);
-      const promptContent = upstreamPayload.messages[0].content as string;
+      const promptContent = (upstreamPayload.messages as Array<{ content: string }>)
+        .map((m) => m.content)
+        .join('\n');
       expect(promptContent).toMatch(/strict/i);
       expect(promptContent).toMatch(/vegetarian/i);
       expect(promptContent).toMatch(/peanuts/i);

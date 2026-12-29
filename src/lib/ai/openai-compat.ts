@@ -41,9 +41,72 @@ const unsupportedStreamModels = new Set<string>();
 const inFlightRequests = new Map<string, Promise<string>>();
 const responseCache = new Map<string, { value: string; expiresAt: number }>();
 const candidateHealthCache = new Map<string, { healthy: boolean; expiresAt: number }>();
+const candidateCircuitState = new Map<string, { failures: number; openUntil: number }>();
+const aiHealthProbeCache = new Map<
+  string,
+  { expiresAt: number; payload: { configured: boolean; model: string; reachable: boolean; error?: string } }
+>();
+const CIRCUIT_FAILURE_THRESHOLD = 3;
+const CIRCUIT_OPEN_MS = 30_000;
+
+export function getCachedAiHealthProbe(
+  key: string
+): { configured: boolean; model: string; reachable: boolean; error?: string } | null {
+  const entry = aiHealthProbeCache.get(key);
+  if (!entry) return null;
+  if (entry.expiresAt <= Date.now()) {
+    aiHealthProbeCache.delete(key);
+    return null;
+  }
+  return entry.payload;
+}
+
+export function setCachedAiHealthProbe(
+  key: string,
+  payload: { configured: boolean; model: string; reachable: boolean; error?: string },
+  ttlMs: number
+): void {
+  aiHealthProbeCache.set(key, { expiresAt: Date.now() + ttlMs, payload });
+}
 
 let cachedCustomHeadersRaw: string | undefined;
 let cachedCustomHeadersParsed: Record<string, string> = {};
+
+function sanitizeCustomHeaders(raw: Record<string, string>): Record<string, string> {
+  const safe: Record<string, string> = {};
+  for (const [k, v] of Object.entries(raw)) {
+    const lower = k.toLowerCase();
+    if (lower === 'authorization' || lower === 'content-type') continue;
+    safe[k] = v;
+  }
+  return safe;
+}
+
+function addRetryJitter(delayMs: number, maxMs: number): number {
+  const jittered = Math.round(delayMs * (0.75 + Math.random() * 0.5));
+  return Math.min(maxMs, Math.max(150, jittered));
+}
+
+function isCandidateCircuitOpen(key: string): boolean {
+  const st = candidateCircuitState.get(key);
+  if (!st) return false;
+  if (st.openUntil > Date.now()) return true;
+  if (st.openUntil > 0) candidateCircuitState.delete(key);
+  return false;
+}
+
+function recordCandidateFailure(key: string): void {
+  const st = candidateCircuitState.get(key) ?? { failures: 0, openUntil: 0 };
+  st.failures += 1;
+  if (st.failures >= CIRCUIT_FAILURE_THRESHOLD) {
+    st.openUntil = Date.now() + CIRCUIT_OPEN_MS;
+  }
+  candidateCircuitState.set(key, st);
+}
+
+function recordCandidateSuccess(key: string): void {
+  candidateCircuitState.delete(key);
+}
 
 export function clearAiRuntimeCaches(): void {
   unsupportedJsonFormatModels.clear();
@@ -52,6 +115,8 @@ export function clearAiRuntimeCaches(): void {
   inFlightRequests.clear();
   responseCache.clear();
   candidateHealthCache.clear();
+  candidateCircuitState.clear();
+  aiHealthProbeCache.clear();
 }
 
 export function sanitizeError(message: string, apiKeyOrKeys?: string | string[], customHeaders?: Record<string, string>): string {
@@ -273,7 +338,11 @@ async function pingAndSelectCandidates(
     candidates.forEach((c, idx) => {
       fetch(endpoint, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${c.apiKey}`, ...customHeaders },
+        headers: {
+          ...sanitizeCustomHeaders(customHeaders),
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${c.apiKey}`,
+        },
         body: JSON.stringify({ model: c.model, messages: [{ role: 'user', content: 'OK' }], max_tokens: 1 }),
         signal: buildAbortSignal(pingTimeoutMs, externalSignal),
       })
@@ -325,7 +394,15 @@ async function executeCandidateCompletion(
   const attemptLabel = formatDiagnosticAttempt(candidate, config);
   const effectiveDeadlineAt = requestDeadlineAt ?? startedAt + overallTimeoutMs;
   const remainingMs = () => effectiveDeadlineAt - Date.now();
-  const headers: Record<string, string> = { 'Content-Type': 'application/json', Authorization: `Bearer ${candidate.apiKey}`, ...config.customHeaders };
+  const headers: Record<string, string> = {
+    ...sanitizeCustomHeaders(config.customHeaders),
+    'Content-Type': 'application/json',
+    Authorization: `Bearer ${candidate.apiKey}`,
+  };
+  const circuitKey = getCandidateHealthKey(endpoint, candidate);
+  if (config.candidates.length > 1 && isCandidateCircuitOpen(circuitKey)) {
+    throw new AiServiceError('AI candidate temporarily paused by circuit breaker', 503);
+  }
   const modelFormatKey = `${endpoint}|${candidate.model}`;
   let chunkCount = 0;
   let stageLabel = options?.stream ? 'stream' : 'buffered';
@@ -361,7 +438,8 @@ async function executeCandidateCompletion(
       try {
         const result = await executeFetch(flags);
         if (effectiveAllowRetry && !result.response.ok && TRANSIENT_RETRY_STATUSES.has(result.response.status) && attempt < MAX_TRANSIENT_RETRIES && !options?.signal?.aborted) {
-          const delayMs = parseRetryAfterMs(result.response.headers, INITIAL_RETRY_DELAY_MS * Math.pow(2, attempt), MAX_SERVER_RETRY_DELAY_MS);
+          const baseDelayMs = parseRetryAfterMs(result.response.headers, INITIAL_RETRY_DELAY_MS * Math.pow(2, attempt), MAX_SERVER_RETRY_DELAY_MS);
+          const delayMs = addRetryJitter(baseDelayMs, MAX_SERVER_RETRY_DELAY_MS);
           if (remainingMs() <= delayMs) return result;
           result.watchdog.dispose();
           await sleepWithSignal(delayMs, options?.signal);
@@ -371,11 +449,12 @@ async function executeCandidateCompletion(
       } catch (err) {
         const isHardCap = err instanceof AiServiceError && err.status === 504 && err.message.includes('maximum duration');
         if (!isHardCap && effectiveAllowRetry && attempt < MAX_TRANSIENT_RETRIES && isRetryableFetchError(err, options?.signal)) {
-          const delayMs = Math.min(MAX_SERVER_RETRY_DELAY_MS, INITIAL_RETRY_DELAY_MS * Math.pow(2, attempt));
+          const delayMs = addRetryJitter(INITIAL_RETRY_DELAY_MS * Math.pow(2, attempt), MAX_SERVER_RETRY_DELAY_MS);
           if (remainingMs() <= delayMs) throw err;
           await sleepWithSignal(delayMs, options?.signal);
           continue;
         }
+        recordCandidateFailure(circuitKey);
         throw err;
       }
     }
@@ -452,6 +531,9 @@ async function executeCandidateCompletion(
     }
 
     if (!res.ok) {
+      if (res.status >= 500 || res.status === 429) {
+        recordCandidateFailure(circuitKey);
+      }
       const errorText = consumedErrorText ?? (await res.text().catch(() => res.statusText));
       const safeMsg = sanitizeError(errorText, config.apiKeys, config.customHeaders);
       const mappedStatus = res.status >= 500 ? 502 : res.status;
@@ -463,6 +545,7 @@ async function executeCandidateCompletion(
       throw new AiServiceError(`Upstream AI service error (${res.status}): ${safeMsg}`, mappedStatus);
     }
 
+    recordCandidateSuccess(circuitKey);
     const contentType = typeof res.headers?.get === 'function' ? (res.headers.get('content-type') || '').toLowerCase() : '';
     if (flags.useStream && contentType.includes('text/event-stream')) {
       stageLabel = 'stream';

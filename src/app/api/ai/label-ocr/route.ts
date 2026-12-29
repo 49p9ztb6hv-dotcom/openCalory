@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getServerAiConfig, callVisionChatCompletion, AiServiceError } from '@/lib/ai/openai-compat';
 import { parseAiJsonResponse, AiLabelOcrResponseSchema } from '@/lib/ai/schemas';
+import { validateImageDataUrl } from '@/lib/ai/safety';
 import { NO_STORE_HEADERS, requireSyncAuth } from '@/lib/auth/sync-auth';
 import { requireJsonMutationGuards } from '@/lib/auth/request-guards';
 import { requireRateLimit } from '@/lib/security/rate-limit';
@@ -49,12 +50,14 @@ async function handlePost(request: Request) {
 
   const { imageDataUrl } = body as { imageDataUrl?: string };
 
-  if (!imageDataUrl || typeof imageDataUrl !== 'string' || !imageDataUrl.startsWith('data:')) {
+  const imgCheck = validateImageDataUrl(typeof imageDataUrl === 'string' ? imageDataUrl : '');
+  if (!imgCheck.ok) {
     return NextResponse.json(
-      { error: 'Missing or invalid imageDataUrl: must be a valid base64 data URL' },
-      { status: 400, headers: NO_STORE_HEADERS }
+      { error: imgCheck.error },
+      { status: imgCheck.status, headers: NO_STORE_HEADERS }
     );
   }
+  const safeImageUrl = imageDataUrl!.trim();
 
   const config = getServerAiConfig();
   if (!config.isConfigured) {
@@ -64,9 +67,9 @@ async function handlePost(request: Request) {
     );
   }
 
-  const promptText = [
+  const systemPrompt = [
     'Output JSON immediately without extended thinking.',
-    'Extract nutrition facts from this label image: optional name, optional brand, servingSize (>0), servingUnit ("g"|"ml"|"serving"), calories, protein, carbs, fat, and optional fiber, sodiumMg, potassiumMg, calciumMg, ironMg, vitaminCMg, sugarG, addedSugarG, saturatedFatG, cholesterolMg, caffeineMg, alcoholG per serving.',
+    'Extract nutrition facts from the nutrition label image: optional name, optional brand, servingSize (>0), servingUnit ("g"|"ml"|"serving"), calories, protein, carbs, fat, and optional fiber, sodiumMg, potassiumMg, calciumMg, ironMg, vitaminCMg, sugarG, addedSugarG, saturatedFatG, cholesterolMg, caffeineMg, alcoholG per serving.',
     'Omit optional fields if not visible on the label (do not use null). Use "g", "ml", or "serving" for servingUnit.',
     'Return ONLY a compact JSON object (NOT an array):',
     '{"name":"Product Name","brand":"Brand","servingSize":30,"servingUnit":"g","calories":150,"protein":5,"carbs":25,"fat":3,"fiber":2,"sodiumMg":140,"sugarG":8,"addedSugarG":6,"saturatedFatG":1,"cholesterolMg":15}',
@@ -75,14 +78,15 @@ async function handlePost(request: Request) {
   try {
     const rawAiOutput = await callVisionChatCompletion(
       [
+        { role: 'system', content: systemPrompt },
         {
           role: 'user',
           content: [
-            { type: 'text', text: promptText },
+            { type: 'text', text: 'Extract the nutrition facts label from this image.' },
             {
               type: 'image_url',
               image_url: {
-                url: imageDataUrl,
+                url: safeImageUrl,
               },
             },
           ],

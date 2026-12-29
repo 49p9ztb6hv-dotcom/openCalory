@@ -2,6 +2,8 @@ import { NextResponse } from 'next/server';
 import {
   getServerAiConfig,
   callVisionChatCompletionWithMeta,
+  getCachedAiHealthProbe,
+  setCachedAiHealthProbe,
   sanitizeError,
   AiServiceError,
 } from '@/lib/ai/openai-compat';
@@ -18,11 +20,6 @@ export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
 
 const AI_HEALTH_CACHE_TTL_MS = 60_000;
-let cachedProbe: {
-  key: string;
-  expiresAt: number;
-  payload: { configured: boolean; model: string; reachable: boolean; error?: string };
-} | null = null;
 
 export async function GET(request?: Request) {
   let probeFailure: DiagnosticFailure | undefined;
@@ -79,9 +76,10 @@ export async function GET(request?: Request) {
       }
 
       const cacheKey = `${config.baseUrl}|${config.model}`;
-      if (!force && cachedProbe && cachedProbe.key === cacheKey && cachedProbe.expiresAt > Date.now()) {
+      const cached = !force ? getCachedAiHealthProbe(cacheKey) : null;
+      if (cached) {
         return NextResponse.json(
-          { ...cachedProbe.payload, cached: true },
+          { ...cached, cached: true },
           { status: 200, headers }
         );
       }
@@ -98,11 +96,7 @@ export async function GET(request?: Request) {
           model: result.model,
           reachable: true,
         };
-        cachedProbe = {
-          key: cacheKey,
-          expiresAt: Date.now() + AI_HEALTH_CACHE_TTL_MS,
-          payload,
-        };
+        setCachedAiHealthProbe(cacheKey, payload, AI_HEALTH_CACHE_TTL_MS);
 
         return NextResponse.json(payload, { status: 200, headers });
       } catch (err: unknown) {
@@ -122,11 +116,7 @@ export async function GET(request?: Request) {
           reachable: false,
           error: safeError,
         };
-        cachedProbe = {
-          key: cacheKey,
-          expiresAt: Date.now() + Math.min(15_000, AI_HEALTH_CACHE_TTL_MS),
-          payload,
-        };
+        setCachedAiHealthProbe(cacheKey, payload, Math.min(15_000, AI_HEALTH_CACHE_TTL_MS));
 
         return NextResponse.json(payload, { status: 200, headers });
       }

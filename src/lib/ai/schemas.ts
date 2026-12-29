@@ -31,8 +31,21 @@ function coerceFiniteNumberInput(val: unknown): unknown {
   return val;
 }
 
-const positiveNumber = z.preprocess(coerceFiniteNumberInput, z.number().positive());
-const nonNegativeNumber = z.preprocess(coerceFiniteNumberInput, z.number().nonnegative());
+const positiveNumber = z.preprocess(coerceFiniteNumberInput, z.number().finite().positive());
+const nonNegativeNumber = z.preprocess(coerceFiniteNumberInput, z.number().finite().nonnegative());
+
+const boundedPositive = (max: number) =>
+  z.preprocess(coerceFiniteNumberInput, z.number().finite().positive().max(max));
+const boundedNonNegative = (max: number) =>
+  z.preprocess(coerceFiniteNumberInput, z.number().finite().nonnegative().max(max));
+const defaultZeroBoundedNonNegative = (max: number) =>
+  z.preprocess(
+    (val) => {
+      const coerced = coerceFiniteNumberInput(val);
+      return coerced === null || coerced === undefined ? 0 : coerced;
+    },
+    z.number().finite().nonnegative().max(max)
+  );
 
 const defaultZeroNonNegativeNumber = z.preprocess(
   (val) => {
@@ -117,11 +130,11 @@ function normalizeMealItemInput(val: unknown): unknown {
 }
 
 export const AiMacroNutrientsSchema = z.object({
-  calories: nonNegativeNumber,
-  protein: nonNegativeNumber,
-  carbs: nonNegativeNumber,
-  fat: nonNegativeNumber,
-  fiber: defaultZeroNonNegativeNumber,
+  calories: boundedNonNegative(950),
+  protein: boundedNonNegative(100),
+  carbs: boundedNonNegative(100),
+  fat: boundedNonNegative(100),
+  fiber: defaultZeroBoundedNonNegative(100),
 });
 
 export const AiMicronutrientsSchema = z.object({
@@ -148,8 +161,8 @@ export const AiMicronutrientsSchema = z.object({
 export const AiMealItemSchema = z.preprocess(
   normalizeMealItemInput,
   z.object({
-    name: z.string().trim().min(1),
-    grams: positiveNumber,
+    name: z.string().trim().min(1).max(200),
+    grams: boundedPositive(10_000),
     per100g: AiMacroNutrientsSchema,
     microsPer100g: AiMicronutrientsSchema.nullable()
       .optional()
@@ -183,14 +196,26 @@ export const AiLabelOcrResponseSchema = z.preprocess(
   z.object({
     name: optionalTrimmedString,
     brand: optionalTrimmedString,
-    servingSize: positiveNumber,
+    servingSize: boundedPositive(10_000),
     servingUnit: z.preprocess(normalizeServingUnit, z.enum(['g', 'ml', 'serving'])),
-    servingWeightGrams: optionalNonNegativeNumber,
-    calories: nonNegativeNumber,
-    protein: defaultZeroNonNegativeNumber,
-    carbs: defaultZeroNonNegativeNumber,
-    fat: defaultZeroNonNegativeNumber,
-    fiber: optionalNonNegativeNumber,
+    servingWeightGrams: z.preprocess(
+      (val) => {
+        const coerced = coerceFiniteNumberInput(val);
+        return coerced === null || coerced === undefined ? undefined : coerced;
+      },
+      z.number().finite().nonnegative().max(10_000).optional()
+    ),
+    calories: boundedNonNegative(10_000),
+    protein: defaultZeroBoundedNonNegative(1000),
+    carbs: defaultZeroBoundedNonNegative(1000),
+    fat: defaultZeroBoundedNonNegative(1000),
+    fiber: z.preprocess(
+      (val) => {
+        const coerced = coerceFiniteNumberInput(val);
+        return coerced === null || coerced === undefined ? undefined : coerced;
+      },
+      z.number().finite().nonnegative().max(1000).optional()
+    ),
     sodiumMg: optionalNonNegativeNumber,
     potassiumMg: optionalNonNegativeNumber,
     calciumMg: optionalNonNegativeNumber,
