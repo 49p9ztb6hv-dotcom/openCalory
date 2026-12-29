@@ -54,7 +54,11 @@ describe('/api/db/sync error logging', () => {
     const json = await res.json();
 
     expect(res.status).toBe(500);
-    expect(json).toEqual({ ok: false, error: 'sync failed' });
+    expect(json).toEqual({
+      ok: false,
+      error: 'Internal sync error',
+      code: 'SYNC_INTERNAL_ERROR',
+    });
     expect(errorSpy).toHaveBeenCalledTimes(1);
 
     const logged = errorSpy.mock.calls[0].map(String).join(' ');
@@ -79,7 +83,11 @@ describe('/api/db/sync error logging', () => {
     const json = await res.json();
 
     expect(res.status).toBe(500);
-    expect(json).toEqual({ ok: false, error: 'sync failed' });
+    expect(json).toEqual({
+      ok: false,
+      error: 'Internal sync error',
+      code: 'SYNC_INTERNAL_ERROR',
+    });
     expect(errorSpy).toHaveBeenCalledTimes(1);
 
     const logged = errorSpy.mock.calls[0].map(String).join(' ');

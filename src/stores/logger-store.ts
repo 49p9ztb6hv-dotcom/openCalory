@@ -48,6 +48,7 @@ export interface WeightPrefillDraft {
 
 export interface LoggerState {
   activeDate: string;
+  isFollowingToday: boolean;
   dateDirection: TransitionDirection;
   activeMealSlot: string;
   activeSheet: LogSheetType | null;
@@ -66,6 +67,7 @@ export interface LoggerState {
   closeSheet: () => void;
   setSearchInitialQuery: (query: string) => void;
   setActiveDate: (date: string) => void;
+  checkMidnightRollover: (nowIso?: string) => void;
   setActiveMealSlot: (slot: string) => void;
   setAiDraft: (draft: AiDraft | null) => void;
   resetDraft: () => void;
@@ -111,6 +113,7 @@ export function formatHumanDate(iso: string): string {
 
 export const useLoggerStore = create<LoggerState>((set) => ({
   activeDate: getTodayIsoDate(),
+  isFollowingToday: true,
   dateDirection: null,
   activeMealSlot: 'log',
   activeSheet: null,
@@ -147,6 +150,7 @@ export const useLoggerStore = create<LoggerState>((set) => ({
   setActiveDate: (date) =>
     set((state) => ({
       activeDate: date,
+      isFollowingToday: date === getTodayIsoDate(),
       dateDirection:
         date > state.activeDate
           ? 'forward'
@@ -154,6 +158,16 @@ export const useLoggerStore = create<LoggerState>((set) => ({
             ? 'backward'
             : null,
     })),
+  checkMidnightRollover: (nowIso = getTodayIsoDate()) =>
+    set((state) => {
+      if (!state.isFollowingToday || state.activeDate === nowIso) {
+        return state;
+      }
+      return {
+        activeDate: nowIso,
+        dateDirection: 'forward',
+      };
+    }),
   setActiveMealSlot: (slot) => set({ activeMealSlot: slot }),
   setAiDraft: (draft) => set({ aiDraft: draft }),
   resetDraft: () => set({ aiDraft: null }),

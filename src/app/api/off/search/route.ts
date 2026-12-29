@@ -58,11 +58,15 @@ export async function GET(request: NextRequest) {
   }
   const timeoutId = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
 
+  const offUserAgent =
+    process.env.OPENFOODFACTS_USER_AGENT?.trim() ||
+    'openCalory/0.5.1 (https://github.com/NathanP278/openCalory)';
+
   try {
     const upstreamRes = await fetch(targetUrl.toString(), {
       method: 'GET',
       headers: {
-        'User-Agent': 'openCalory/1.0 (https://opencalory.local)',
+        'User-Agent': offUserAgent,
         Accept: 'application/json',
       },
       signal: controller.signal,
@@ -82,15 +86,16 @@ export async function GET(request: NextRequest) {
           {
             status: 200,
             headers: {
-              'Cache-Control': 'public, max-age=3600',
+              'Cache-Control': 'public, max-age=3600, stale-while-revalidate=600',
+              Vary: 'Accept-Encoding',
             },
           }
         );
       }
 
       return NextResponse.json(
-        { error: `Open Food Facts upstream error: ${upstreamRes.status}` },
-        { status: upstreamRes.status === 429 ? 429 : 502 }
+        { ok: false, error: 'Open Food Facts upstream error.', code: 'OFF_UPSTREAM_ERROR' },
+        { status: upstreamRes.status === 429 ? 429 : 502, headers: { 'Cache-Control': 'no-store' } }
       );
     }
 
@@ -98,7 +103,8 @@ export async function GET(request: NextRequest) {
     return NextResponse.json(data, {
       status: 200,
       headers: {
-        'Cache-Control': 'public, max-age=3600',
+        'Cache-Control': 'public, max-age=3600, stale-while-revalidate=600',
+        Vary: 'Accept-Encoding',
       },
     });
   } catch (err) {

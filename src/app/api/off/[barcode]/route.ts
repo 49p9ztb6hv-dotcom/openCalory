@@ -30,24 +30,29 @@ export async function GET(
 
   const targetUrl = `${OFF_BASE_URL}/${encodeURIComponent(barcode)}.json?fields=${OFF_FIELDS}`;
 
+  const offUserAgent =
+    process.env.OPENFOODFACTS_USER_AGENT?.trim() ||
+    'openCalory/0.5.1 (https://github.com/NathanP278/openCalory)';
+
   try {
     const upstreamRes = await fetch(targetUrl, {
       headers: {
-        'User-Agent': 'openCalory/1.0',
+        'User-Agent': offUserAgent,
       },
       next: { revalidate: 86400 },
       signal: AbortSignal.timeout(8000),
     });
 
     if (!upstreamRes.ok) {
-      const errorText = await upstreamRes.text().catch(() => '');
+      const mappedStatus = upstreamRes.status >= 500 ? 502 : upstreamRes.status;
       return NextResponse.json(
         {
-          error: `Open Food Facts API returned error status ${upstreamRes.status}`,
-          details: errorText,
+          ok: false,
+          error: 'Open Food Facts upstream request failed.',
+          code: 'OFF_UPSTREAM_ERROR',
         },
         {
-          status: upstreamRes.status,
+          status: mappedStatus,
           headers: { 'Cache-Control': 'no-store' },
         }
       );
@@ -59,7 +64,8 @@ export async function GET(
       return NextResponse.json(data, {
         status: 200,
         headers: {
-          'Cache-Control': 'public, max-age=86400',
+          'Cache-Control': 'public, max-age=86400, stale-while-revalidate=3600',
+          Vary: 'Accept-Encoding',
         },
       });
     }
@@ -75,13 +81,13 @@ export async function GET(
     const isTimeout =
       err instanceof Error &&
       (err.name === 'TimeoutError' || err.name === 'AbortError');
-    const message = err instanceof Error ? err.message : String(err);
     return NextResponse.json(
       {
+        ok: false,
         error: isTimeout
-          ? 'Upstream Open Food Facts request timed out'
-          : 'Failed to communicate with Open Food Facts API',
-        message,
+          ? 'Upstream Open Food Facts request timed out.'
+          : 'Failed to communicate with Open Food Facts API.',
+        code: isTimeout ? 'OFF_TIMEOUT' : 'OFF_NETWORK_ERROR',
       },
       {
         status: isTimeout ? 504 : 502,

@@ -11,6 +11,7 @@ import {
 } from '@/lib/db/server-db';
 import { NO_STORE_HEADERS, requireSyncAuth } from '@/lib/auth/sync-auth';
 import { requireJsonMutationGuards } from '@/lib/auth/request-guards';
+import { safeErrorResponse } from '@/lib/security/safe-error';
 import { requireNotServerLocalOnly } from '@/lib/config/server-local-only';
 import { runDiagnosedRoute } from '@/lib/server-diagnostics';
 
@@ -130,11 +131,7 @@ async function handleGet(request?: Request) {
     );
   } catch (err: unknown) {
     console.error(`[sync] GET failed: ${formatSyncError(err)}`);
-    const message = err instanceof Error ? err.message : String(err);
-    return NextResponse.json(
-      { ok: false, error: message },
-      { status: 500, headers: NO_STORE_HEADERS }
-    );
+    return safeErrorResponse(500, 'SYNC_INTERNAL_ERROR', 'Internal sync error');
   }
 }
 
@@ -225,12 +222,11 @@ async function handlePost(request: Request) {
     );
   } catch (err: unknown) {
     console.error(`[sync] POST failed: ${formatSyncError(err)}`);
-    const statusCode =
-      err instanceof ZodError || err instanceof SyntaxError ? 400 : 500;
-    const message = err instanceof Error ? err.message : String(err);
-    return NextResponse.json(
-      { ok: false, error: message },
-      { status: statusCode, headers: NO_STORE_HEADERS }
+    const isClientError = err instanceof ZodError || err instanceof SyntaxError;
+    return safeErrorResponse(
+      isClientError ? 400 : 500,
+      isClientError ? 'SYNC_VALIDATION_ERROR' : 'SYNC_INTERNAL_ERROR',
+      isClientError ? 'Invalid sync payload' : 'Internal sync error'
     );
   }
 }

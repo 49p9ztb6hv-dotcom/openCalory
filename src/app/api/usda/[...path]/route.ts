@@ -38,7 +38,37 @@ export async function GET(
 
   if (isSearchPath) {
     const url = new URL(request.url);
-    const searchParams = new URLSearchParams(url.searchParams);
+    const ALLOWED_QUERY_KEYS = new Set([
+      'query',
+      'dataType',
+      'pageSize',
+      'pageNumber',
+      'sortBy',
+      'sortOrder',
+      'brandOwner',
+      'format',
+      'nutrients',
+    ]);
+    const searchParams = new URLSearchParams();
+    url.searchParams.forEach((value, key) => {
+      if (ALLOWED_QUERY_KEYS.has(key)) {
+        searchParams.set(key, value.slice(0, 200));
+      }
+    });
+
+    const rawPageSize = Number(searchParams.get('pageSize') ?? '25');
+    const clampedPageSize = Number.isFinite(rawPageSize)
+      ? Math.max(1, Math.min(50, Math.round(rawPageSize)))
+      : 25;
+    searchParams.set('pageSize', String(clampedPageSize));
+
+    const rawPageNumber = Number(searchParams.get('pageNumber') ?? '1');
+    if (searchParams.has('pageNumber')) {
+      const clampedPage = Number.isFinite(rawPageNumber)
+        ? Math.max(1, Math.min(100, Math.round(rawPageNumber)))
+        : 1;
+      searchParams.set('pageNumber', String(clampedPage));
+    }
 
     // Preserve allowed dataType filter if requested, else default to Foundation,SR Legacy
     const ALLOWED_DATA_TYPES = new Set([
@@ -68,14 +98,15 @@ export async function GET(
       signal: AbortSignal.timeout(8000),
     });
     if (!upstreamRes.ok) {
-      const errorText = await upstreamRes.text().catch(() => '');
+      const mappedStatus = upstreamRes.status >= 500 ? 502 : upstreamRes.status;
       return NextResponse.json(
         {
-          error: `USDA API upstream returned error status ${upstreamRes.status}`,
-          details: errorText,
+          ok: false,
+          error: 'Upstream USDA API request failed.',
+          code: 'USDA_UPSTREAM_ERROR',
         },
         {
-          status: upstreamRes.status,
+          status: mappedStatus,
           headers: { 'Cache-Control': 'no-store' },
         }
       );
@@ -86,19 +117,20 @@ export async function GET(
       status: 200,
       headers: {
         'Cache-Control': 'public, max-age=86400',
+        Vary: 'Accept-Encoding',
       },
     });
   } catch (err: unknown) {
     const isTimeout =
       err instanceof Error &&
       (err.name === 'TimeoutError' || err.name === 'AbortError');
-    const message = err instanceof Error ? err.message : String(err);
     return NextResponse.json(
       {
+        ok: false,
         error: isTimeout
-          ? 'Upstream USDA request timed out'
-          : 'Failed to communicate with USDA API',
-        message,
+          ? 'Upstream USDA request timed out.'
+          : 'Failed to communicate with USDA API.',
+        code: isTimeout ? 'USDA_TIMEOUT' : 'USDA_NETWORK_ERROR',
       },
       {
         status: isTimeout ? 504 : 502,
