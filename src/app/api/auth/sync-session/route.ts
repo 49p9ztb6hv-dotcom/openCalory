@@ -11,6 +11,7 @@ import {
 } from '@/lib/auth/sync-auth';
 import { shouldUseSecureCookie } from '@/lib/auth/request-origin';
 import { requireJsonMutationGuards } from '@/lib/auth/request-guards';
+import { isServerLocalOnlyEnv } from '@/lib/config/server-local-only';
 import { requireRateLimit } from '@/lib/security/rate-limit';
 import { recordSecurityAuditEvent, runDiagnosedRoute } from '@/lib/server-diagnostics';
 
@@ -23,6 +24,18 @@ export async function GET(request?: Request) {
 }
 
 async function handleGet(request?: Request) {
+  if (isServerLocalOnlyEnv()) {
+    return NextResponse.json(
+      {
+        authRequired: false,
+        authenticated: false,
+        unconfiguredLock: false,
+        localOnly: true,
+      },
+      { status: 200, headers: NO_STORE_HEADERS }
+    );
+  }
+
   const unconfiguredLock = isSyncServerLockedUnconfigured();
   const authRequired = isSyncAuthConfigured() || unconfiguredLock;
   const authenticated = isSyncRequestAuthenticated(request);

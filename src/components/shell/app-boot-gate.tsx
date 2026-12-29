@@ -10,6 +10,7 @@ import {
   isLocalOnlyMode,
   setUserLocalOnly,
 } from "@/lib/config/local-only";
+import { waitForRuntimeConfig } from "@/components/config/runtime-config-provider";
 
 type BootPhase = "checking" | "locked" | "confirmed" | "revealing" | "ready";
 
@@ -142,6 +143,10 @@ export function AppBootGate({ children, forceGate = false }: AppBootGateProps) {
             const bgController = new AbortController();
             const bgTimer = setTimeout(() => bgController.abort(), BOOT_FETCH_TIMEOUT_MS);
             try {
+              const runtimeCfg = await waitForRuntimeConfig();
+              if (!isMountedRef.current || runtimeCfg?.serverLocalOnly || isLocalOnlyMode()) {
+                return;
+              }
               const res = await fetch("/api/auth/sync-session", {
                 method: "GET",
                 cache: "no-store",
@@ -152,9 +157,11 @@ export function AppBootGate({ children, forceGate = false }: AppBootGateProps) {
                 authRequired?: boolean;
                 authenticated?: boolean;
                 unconfiguredLock?: boolean;
+                localOnly?: boolean;
               };
               if (
                 isMountedRef.current &&
+                !bgData.localOnly &&
                 bgData.authRequired &&
                 !bgData.authenticated &&
                 !bgData.unconfiguredLock
@@ -186,8 +193,12 @@ export function AppBootGate({ children, forceGate = false }: AppBootGateProps) {
         }
       };
 
+      // Wait for runtime server config hydration (e.g. Docker LOCAL_ONLY=true) before checking sync auth
+      const runtimeCfg = await waitForRuntimeConfig();
+      if (!isMountedRef.current) return;
+
       // If Local-Only Mode is active (server env or user preference), skip /api/auth/sync-session
-      if (isLocalOnlyMode()) {
+      if (runtimeCfg?.serverLocalOnly || isLocalOnlyMode()) {
         clearTimeout(timeoutId);
         setStatusLabel("Local-Only Mode");
         useLoggerStore.getState().setSyncAuthLocked(false);
@@ -225,10 +236,17 @@ export function AppBootGate({ children, forceGate = false }: AppBootGateProps) {
           authRequired?: boolean;
           authenticated?: boolean;
           unconfiguredLock?: boolean;
+          localOnly?: boolean;
         };
 
         await waitMinHold();
         if (!isMountedRef.current) return;
+
+        if (data.localOnly) {
+          useLoggerStore.getState().setSyncAuthLocked(false);
+          revealApp("Local-Only Mode");
+          return;
+        }
 
         if (data.authRequired && !data.authenticated && !data.unconfiguredLock) {
           clearBootVerifiedMarker();

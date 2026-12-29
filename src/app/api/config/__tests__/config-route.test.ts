@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { GET as configGet } from '@/app/api/config/route';
+import { GET as syncSessionGet } from '@/app/api/auth/sync-session/route';
 import { GET as catalogGet } from '@/app/api/foods/catalog/route';
 import { NextRequest } from 'next/server';
 
@@ -46,6 +47,19 @@ describe('Task 8: GET /api/config & /api/foods/catalog bundled redirect', () => 
     const body2 = await res2.json();
     expect(body2.serverLocalOnly).toBe(true);
     expect(body2.analyticsEnabled).toBe(false);
+  });
+
+  it('GET /api/auth/sync-session returns authRequired=false when LOCAL_ONLY=true even if SYNC_ACCESS_KEY is set', async () => {
+    process.env.LOCAL_ONLY = 'true';
+    process.env.SYNC_ACCESS_KEY = 'super-secret-passphrase';
+    const res = await syncSessionGet(new Request('http://localhost/api/auth/sync-session'));
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({
+      authRequired: false,
+      authenticated: false,
+      unconfiguredLock: false,
+      localOnly: true,
+    });
   });
 
   it('/api/foods/catalog 307-redirects to /data/food-catalog.db.gz when bundled public file is active', async () => {
