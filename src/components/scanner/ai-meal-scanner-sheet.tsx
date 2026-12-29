@@ -8,32 +8,45 @@ import {
   X,
   AlertTriangle,
   Loader2,
-  Plus,
-  Send,
   RotateCcw,
-  CheckCircle2,
   ArrowLeft,
-  ChevronDown,
-  ChefHat,
   FileText,
 } from 'lucide-react';
 import { useLoggerStore, getTodayIsoDate, AiDraftItem } from '@/stores/logger-store';
 import { db, generateId } from '@/lib/db/opencalory-db';
 import { scaleNutrition } from '@/lib/nutrition/scaling';
 import { resolveNewMealSlot } from '@/lib/nutrition/meal-category';
-import { RDA_MICRONUTRIENT_METADATA } from '@/lib/nutrition/daily-summary';
 import { compressImageToJpeg } from '@/lib/media/image-compress';
 import { loadStaples } from '@/lib/foods/staples-search';
 import {
   consumeProgressStream,
-  formatProgressPhaseLabel,
   type AiProgressPhase,
 } from '@/lib/ai/meal-scan-progress';
 import { SyncUnlockCard } from '@/components/auth/sync-unlock-modal';
 import { RecipeBuilderModal } from '@/components/recipes/recipe-builder-modal';
 import { useFocusTrap } from '@/hooks/use-focus-trap';
-import { HitlIngredientRow } from './hitl-ingredient-row';
 import { HitlVerificationSwapModal } from './hitl-verification-swap-modal';
+import { MealScanProgressPill } from './meal-scanner/meal-scan-progress-pill';
+import { Stage3ReviewPanel } from './meal-scanner/stage3-review-panel';
+import {
+  ALL_STAGE3_MICROS,
+  CLIENT_SCAN_CACHE_LIMIT,
+  DEFAULT_CLIENT_SCAN_TIMEOUT_MS,
+  CLIENT_TIMEOUT_GRACE_MS,
+  MAX_SCAN_RETRY_ATTEMPTS,
+  MEAL_SCAN_JPEG_QUALITY,
+  MEAL_SCAN_MAX_DIMENSION,
+  RETRYABLE_SCAN_STATUSES,
+  SPECULATIVE_SCAN_DEBOUNCE_MS,
+  TEXT_MEAL_EXAMPLES,
+  VALID_VERIFIED_SOURCES,
+  cloneDraftItems,
+  normalizeDraftItem,
+  parseClientRetryDelayMs,
+  parseServerTimeoutHeaderMs,
+  tryDeterministicRefine,
+  waitWithAbort,
+} from './meal-scanner/scanner-helpers';
 import type {
   CustomRecipeIngredient,
   FoodLogEntry,
@@ -42,196 +55,7 @@ import type {
   Micronutrients,
 } from '@/types/nutrition';
 
-const STAGE3_EXTENDED_NUTRIENTS = [
-  { key: 'sugarG', name: 'Sugar', unit: 'g' },
-  { key: 'addedSugarG', name: 'Added Sugar', unit: 'g' },
-  { key: 'saturatedFatG', name: 'Sat. Fat', unit: 'g' },
-  { key: 'cholesterolMg', name: 'Cholesterol', unit: 'mg' },
-  { key: 'caffeineMg', name: 'Caffeine', unit: 'mg' },
-  { key: 'alcoholG', name: 'Alcohol', unit: 'g' },
-] as const;
-
-const ALL_STAGE3_MICROS = [
-  ...Object.values(RDA_MICRONUTRIENT_METADATA),
-  ...STAGE3_EXTENDED_NUTRIENTS,
-];
-
-const TEXT_MEAL_EXAMPLES = [
-  '2 boiled eggs, 150g white rice, and 1 cup black coffee',
-  '200g chicken adobo with 150g garlic rice',
-  '60g rolled oats, 1 banana, and 1 scoop whey protein',
-] as const;
-
-const MEAL_SCAN_MAX_DIMENSION = 640;
-const MEAL_SCAN_JPEG_QUALITY = 0.72;
-const CLIENT_SCAN_CACHE_LIMIT = 16;
-const SPECULATIVE_SCAN_DEBOUNCE_MS = 600;
-const MAX_SCAN_RETRY_ATTEMPTS = 2;
-const DEFAULT_CLIENT_SCAN_TIMEOUT_MS = 250_000;
-const CLIENT_TIMEOUT_GRACE_MS = 10_000;
-const MIN_SERVER_TIMEOUT_HEADER_MS = 5_000;
-const MAX_SERVER_TIMEOUT_HEADER_MS = 3_600_000;
-const CLIENT_RETRY_BASE_DELAY_MS = 1500;
-const CLIENT_RETRY_MAX_DELAY_MS = 8000;
-const RETRYABLE_SCAN_STATUSES = new Set([408, 422, 429, 500, 502, 503]);
-const VALID_VERIFIED_SOURCES = new Set<FoodSource>([
-  'staple', 'usda', 'off', 'custom_barcode', 'custom_food', 'quick_add', 'recipe',
-]);
-const QUALITATIVE_REFINE_PATTERN =
-  /\b(and|or|then|plus|with|instead|swap|replace|trimmed|boneless|skinless|fried|grilled|steamed|boiled|baked|roasted|raw|cooked)\b/i;
-
-function parseServerTimeoutHeaderMs(headers: Headers | undefined): number | null {
-  const raw = typeof headers?.get === 'function' ? headers.get('x-ai-timeout-ms') : null;
-  if (!raw) return null;
-  const parsed = Number(raw.trim());
-  if (!Number.isFinite(parsed) || parsed < MIN_SERVER_TIMEOUT_HEADER_MS) return null;
-  return Math.min(MAX_SERVER_TIMEOUT_HEADER_MS, Math.round(parsed));
-}
-
-function parseClientRetryDelayMs(headers: Headers | undefined, attemptIndex: number): number {
-  if (process.env.NODE_ENV === 'test') return 0;
-  const raw = typeof headers?.get === 'function' ? headers.get('retry-after') : null;
-  if (raw) {
-    const seconds = Number(raw.trim());
-    if (Number.isFinite(seconds) && seconds > 0) {
-      return Math.min(CLIENT_RETRY_MAX_DELAY_MS, Math.max(500, Math.round(seconds * 1000)));
-    }
-  }
-  const base = CLIENT_RETRY_BASE_DELAY_MS * Math.pow(2, attemptIndex);
-  return Math.min(CLIENT_RETRY_MAX_DELAY_MS, base + Math.round(Math.random() * 300));
-}
-
-function waitWithAbort(ms: number, signal: AbortSignal): Promise<void> {
-  if (signal.aborted) return Promise.reject(new DOMException('Aborted', 'AbortError'));
-  if (ms <= 0) return Promise.resolve();
-  return new Promise((resolve, reject) => {
-    const onAbort = () => {
-      clearTimeout(timer);
-      reject(new DOMException('Aborted', 'AbortError'));
-    };
-    const timer = setTimeout(() => {
-      signal.removeEventListener('abort', onAbort);
-      resolve();
-    }, ms);
-    signal.addEventListener('abort', onAbort, { once: true });
-  });
-}
-
-function normalizeDraftItem(
-  it: Partial<AiDraftItem>,
-  fallbackName: string,
-  preserveVerified: boolean
-): AiDraftItem {
-  return {
-    id: it.id || generateId(),
-    name: it.name || fallbackName,
-    grams: typeof it.grams === 'number' && it.grams > 0 ? it.grams : 100,
-    per100g: {
-      calories: it.per100g?.calories ?? 0,
-      protein: it.per100g?.protein ?? 0,
-      carbs: it.per100g?.carbs ?? 0,
-      fat: it.per100g?.fat ?? 0,
-      fiber: it.per100g?.fiber ?? 0,
-    },
-    microsPer100g: it.microsPer100g || {},
-    verifiedSource: preserveVerified ? (it.verifiedSource ?? null) : null,
-    ...(preserveVerified && it.verifiedFoodId ? { verifiedFoodId: it.verifiedFoodId } : {}),
-  };
-}
-
-function cloneDraftItems(items: AiDraftItem[]): AiDraftItem[] {
-  return items.map((it) => ({
-    ...it,
-    per100g: { ...it.per100g },
-    microsPer100g: it.microsPer100g ? { ...it.microsPer100g } : {},
-  }));
-}
-
-function findSingleTargetIndex(items: AiDraftItem[], targetQuery: string): number {
-  const q = targetQuery.trim().toLowerCase();
-  if (!q) return -1;
-  if (q === 'it' || q === 'this' || q === 'meal') return items.length === 1 ? 0 : -1;
-  const exactIdx = items.findIndex((it) => it.name.trim().toLowerCase() === q);
-  if (exactIdx !== -1) return exactIdx;
-  const qTokens = q.split(/\s+/).filter(Boolean);
-  const matched = items.reduce<number[]>((acc, it, idx) => {
-    const low = it.name.toLowerCase();
-    if (low.includes(q) || qTokens.every((t) => low.includes(t))) acc.push(idx);
-    return acc;
-  }, []);
-  return matched.length === 1 ? (matched[0] ?? -1) : -1;
-}
-
-/** Resolves unambiguous single-intent portion/removal instructions locally in 0ms. */
-export function tryDeterministicRefine(items: AiDraftItem[], instruction: string): AiDraftItem[] | null {
-  const raw = instruction.trim().replace(/[.!]+$/, '').trim();
-  if (!raw || items.length === 0 || QUALITATIVE_REFINE_PATTERN.test(raw)) return null;
-
-  const removeMatch = raw.match(/^(?:please\s+)?(?:remove|delete|drop|omit|without|no)\s+(?:the\s+)?([a-z0-9\s()-]+)$/i);
-  if (removeMatch?.[1] && items.length > 1) {
-    const idx = findSingleTargetIndex(items, removeMatch[1]);
-    if (idx !== -1) return items.filter((_, i) => i !== idx);
-  }
-
-  const gramMatch = raw.match(
-    /^(?:please\s+)?(?:make|set|change|update)\s+(?:the\s+)?([a-z0-9\s()-]+?)\s+(?:to\s+)?(\d+(?:\.\d+)?)\s*(?:g|grams?)$/i
-  );
-  if (gramMatch?.[1] && gramMatch[2]) {
-    const grams = parseFloat(gramMatch[2]);
-    if (Number.isFinite(grams) && grams > 0) {
-      const idx = findSingleTargetIndex(items, gramMatch[1]);
-      if (idx !== -1) return items.map((it, i) => (i === idx ? { ...it, grams } : it));
-    }
-  }
-
-  const scaleMatch = raw.match(/^(?:please\s+)?(double|triple|halve|half)\s+(?:the\s+)?([a-z0-9\s()-]+)$/i);
-  if (scaleMatch?.[1] && scaleMatch[2]) {
-    const verb = scaleMatch[1].toLowerCase();
-    const factor = verb === 'double' ? 2 : verb === 'triple' ? 3 : 0.5;
-    const idx = findSingleTargetIndex(items, scaleMatch[2]);
-    if (idx !== -1) {
-      return items.map((it, i) =>
-        i === idx ? { ...it, grams: Math.max(1, Math.round(it.grams * factor * 10) / 10) } : it
-      );
-    }
-  }
-
-  return null;
-}
-
-function MealScanProgressPill({
-  phase,
-  chunks,
-  onCancel,
-}: {
-  phase: AiProgressPhase | null;
-  chunks: number;
-  onCancel: () => void;
-}) {
-  return (
-    <div
-      role="status"
-      aria-live="polite"
-      aria-atomic="true"
-      data-testid="meal-scan-progress"
-      className="rounded-2xl bg-surface-sub border border-border px-3.5 py-2.5 flex items-center justify-between gap-3"
-    >
-      <div className="flex items-center gap-2.5 min-w-0">
-        <span className="w-2 h-2 rounded-full bg-[var(--macro-calories)] shrink-0 motion-safe:animate-pulse" aria-hidden="true" />
-        <span className="text-xs font-medium text-foreground tabular-nums truncate">
-          {formatProgressPhaseLabel(phase ?? 'connecting', chunks, 'meal-scan')}
-        </span>
-      </div>
-      <button
-        type="button"
-        onClick={onCancel}
-        className="tactile-press shrink-0 px-2.5 py-1 rounded-full bg-card border border-border text-[11px] font-medium text-muted-foreground hover:text-foreground transition-colors"
-      >
-        Cancel
-      </button>
-    </div>
-  );
-}
+export { tryDeterministicRefine };
 
 export interface AiMealScannerSheetProps {
   open: boolean;
@@ -1140,172 +964,33 @@ export function AiMealScannerSheet({
               </div>
             </div>
           ) : (
-            <div className="pt-3 flex-1 flex flex-col min-h-0">
-              <div className="bg-surface-sub rounded-2xl p-3 border border-border mb-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 shrink-0">
-                <div className="flex items-center gap-3 min-w-0">
-                  {aiDraft?.imageDataUrl && (
-                    <img
-                      src={aiDraft.imageDataUrl}
-                      alt="Scanned meal thumbnail"
-                      className="w-12 h-12 rounded-xl object-cover border border-border shrink-0"
-                    />
-                  )}
-                  <div className="min-w-0">
-                    <div className="flex items-baseline gap-1">
-                      <span
-                        data-testid="hitl-total-calories"
-                        className="text-xl font-bold text-[var(--macro-calories)] tabular-nums tracking-tight"
-                      >
-                        {Math.round(totalCalories)}
-                      </span>
-                      <span className="text-xs font-semibold text-muted-foreground">kcal</span>
-                    </div>
-                    <p className="text-[10px] text-muted-foreground">Total estimated meal nutrition</p>
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-4 sm:flex sm:items-center gap-2 sm:gap-2.5 text-center sm:text-right text-xs tabular-nums text-muted-foreground border-t sm:border-t-0 border-border/50 pt-2 sm:pt-0">
-                  {summaryMacroColumns.map((col) => (
-                    <div key={col.label}>
-                      <span className={`block font-bold ${col.cls}`} data-testid={col.testId}>
-                        {Math.round(col.val * 10) / 10}g
-                      </span>
-                      <span className="text-[10px] uppercase">{col.label}</span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-
-              <div className="mb-3 rounded-2xl bg-surface-sub/60 border border-border shrink-0">
-                <button
-                  type="button"
-                  onClick={() => setShowMicros((prev) => !prev)}
-                  aria-expanded={showMicros}
-                  className="w-full px-3 py-2 flex items-center justify-between text-[11px] font-medium text-muted-foreground hover:text-foreground"
-                >
-                  <span>Estimated Micronutrients &amp; Extended (18)</span>
-                  <ChevronDown
-                    className={`w-3.5 h-3.5 transition-transform duration-200 ${showMicros ? 'rotate-180 text-foreground' : ''}`}
-                    aria-hidden="true"
-                  />
-                </button>
-                <div className="accordion-grid" data-open={showMicros ? 'true' : 'false'} aria-hidden={!showMicros}>
-                  <div className="accordion-inner">
-                    <div
-                      data-testid="hitl-micronutrients-grid"
-                      className="px-3 pb-2.5 pt-1.5 border-t border-border/60 grid grid-cols-2 sm:grid-cols-3 gap-x-3 gap-y-1.5 text-[11px] tabular-nums"
-                    >
-                      {ALL_STAGE3_MICROS.map((meta) => (
-                        <div key={meta.key} className="flex items-center justify-between gap-1">
-                          <span className="text-muted-foreground truncate">{meta.name}</span>
-                          <span className="font-semibold text-foreground shrink-0">
-                            {Math.round((totalMicros[meta.key] ?? 0) * 10) / 10}{meta.unit}
-                          </span>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              {syncAuthLocked && (
-                <div className="mb-2 shrink-0">
-                  <SyncUnlockCard compact onUnlocked={() => setRefineError(null)} />
-                </div>
-              )}
-
-              {refineError && !syncAuthLocked && (
-                <div className="mb-2 p-2.5 rounded-xl bg-surface-sub border border-border text-[var(--neutral-over)] text-xs flex items-start gap-2 shrink-0">
-                  <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" aria-hidden="true" />
-                  <div className="flex-1 space-y-0.5">
-                    <p>{refineError}</p>
-                    <p className="text-[11px] text-muted-foreground">
-                      Edit ingredient weights directly below or retry with a shorter instruction.
-                    </p>
-                  </div>
-                </div>
-              )}
-
-              <div className="flex-1 overflow-y-auto overscroll-contain space-y-2.5 pr-0.5">
-                {aiDraft?.items.map((item) => (
-                  <HitlIngredientRow
-                    key={item.id}
-                    item={item}
-                    draftRevision={draftRevision}
-                    onChangeGrams={handleChangeGrams}
-                    onDeleteItem={handleDeleteItem}
-                    onOpenVerifySwap={handleOpenSwapModal}
-                  />
-                ))}
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSwapTargetItem(null);
-                    setIsSwapModalOpen(true);
-                  }}
-                  className="tactile-press w-full py-2.5 px-3 rounded-xl border border-dashed border-border hover:border-[var(--macro-calories)]/60 bg-surface-sub/40 hover:bg-surface-sub text-xs font-semibold text-muted-foreground hover:text-foreground flex items-center justify-center gap-2"
-                >
-                  <Plus className="w-3.5 h-3.5" aria-hidden="true" />
-                  <span>Add Missing Ingredient</span>
-                </button>
-              </div>
-
-              <div className="pt-3 mt-2 border-t border-border space-y-2.5 shrink-0">
-                <form onSubmit={handleRefineAi} className="flex items-center gap-1.5">
-                  <input
-                    type="text"
-                    value={refineInstruction}
-                    onChange={(e) => setRefineInstruction(e.target.value)}
-                    placeholder="E.g., remove the cheese, make the chicken 200g..."
-                    disabled={isRefining}
-                    className="flex-1 px-3 py-2 text-base sm:text-xs rounded-xl bg-surface-sub border border-border focus:ring-2 focus:ring-ring text-foreground placeholder:text-muted-foreground/60"
-                  />
-                  <button
-                    type="submit"
-                    disabled={isRefining || !refineInstruction.trim()}
-                    className="tactile-press px-3.5 py-2 rounded-full bg-card border border-border text-foreground hover:bg-surface-sub font-semibold text-xs disabled:opacity-50 flex items-center gap-1 shrink-0 shadow-xs"
-                  >
-                    {isRefining ? (
-                      <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
-                    ) : (
-                      <Send className="w-3.5 h-3.5 text-[var(--macro-calories)]" aria-hidden="true" />
-                    )}
-                    <span>Refine</span>
-                  </button>
-                </form>
-
-                <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={handleSaveAsRecipe}
-                    disabled={isSubmittingLog || !aiDraft?.items.length}
-                    className="tactile-press py-2.5 px-4 rounded-full bg-surface-sub border border-border text-foreground hover:bg-card font-semibold text-xs disabled:opacity-50 flex items-center justify-center gap-1.5 shrink-0"
-                  >
-                    <ChefHat className="w-3.5 h-3.5 text-[var(--macro-calories)]" aria-hidden="true" />
-                    <span>Save as Recipe</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={handleConfirmAndLog}
-                    disabled={isSubmittingLog || !aiDraft?.items.length}
-                    className="tactile-press flex-1 py-3 px-4 rounded-full bg-foreground text-background font-semibold text-xs hover:opacity-90 disabled:opacity-50 flex items-center justify-center gap-2 shadow-xs"
-                  >
-                    {isSubmittingLog ? (
-                      <>
-                        <Loader2 className="w-4 h-4 animate-spin" />
-                        <span>Logging meal entries...</span>
-                      </>
-                    ) : (
-                      <>
-                        <CheckCircle2 className="w-4 h-4" />
-                        <span>Confirm &amp; Log</span>
-                      </>
-                    )}
-                  </button>
-                </div>
-              </div>
-            </div>
+            <Stage3ReviewPanel
+              imageDataUrl={aiDraft?.imageDataUrl}
+              items={aiDraft?.items ?? []}
+              totalCalories={totalCalories}
+              summaryMacroColumns={summaryMacroColumns}
+              totalMicros={totalMicros}
+              showMicros={showMicros}
+              onToggleMicros={() => setShowMicros((prev) => !prev)}
+              syncAuthLocked={syncAuthLocked}
+              refineError={refineError}
+              onClearRefineError={() => setRefineError(null)}
+              draftRevision={draftRevision}
+              onChangeGrams={handleChangeGrams}
+              onDeleteItem={handleDeleteItem}
+              onOpenSwapModal={handleOpenSwapModal}
+              onAddMissingIngredient={() => {
+                setSwapTargetItem(null);
+                setIsSwapModalOpen(true);
+              }}
+              refineInstruction={refineInstruction}
+              onRefineInstructionChange={setRefineInstruction}
+              isRefining={isRefining}
+              onSubmitRefine={handleRefineAi}
+              isSubmittingLog={isSubmittingLog}
+              onSaveAsRecipe={handleSaveAsRecipe}
+              onConfirmAndLog={handleConfirmAndLog}
+            />
           )}
         </div>
       </div>
